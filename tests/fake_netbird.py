@@ -73,6 +73,7 @@ class FakeNetbird:
         self._ids = itertools.count(1)
         self.requests = []          # (method, path, body)
         self.failures = []          # see fail()
+        self.instance_failures = 0  # so many answers of /api/instance are 502
         self.groups, self.peers, self.networks = {}, {}, {}
         self.resources, self.routers, self.policies = {}, {}, {}
         self.settings = copy.deepcopy(DEFAULT_SETTINGS)
@@ -415,6 +416,11 @@ class FakeNetbird:
                             except OSError:
                                 pass  # the client has given up, that is the test
                             return
+                if self.path == "/api/instance":  # needs no token
+                    fake.instance_failures -= 1
+                    up = fake.instance_failures < 0
+                    self.send(200 if up else 502, '{"setup_required":false}')
+                    return
                 if self.headers.get("Authorization") != "Token " + TOKEN:
                     self.send(401, '{"message":"token invalid","code":401}')
                     return

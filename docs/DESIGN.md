@@ -165,7 +165,9 @@ Salt `stateful` behaviour to rely on (checked in Salt 3006.31, `salt/states/cmd.
 - `docker compose up -d` with `onchanges` on the Compose file and `dashboard.env` (Compose sees
   a change in either); `up -d --force-recreate --no-deps netbird-server` with `onchanges` on
   `config.yaml`; `up -d` with `unless` "all three services run" for a stopped container.
-- `http.wait_for_successful_query` on `/api/instance`, only after one of these commands ran.
+- A command that asks `/api/instance` until it answers, only after one of these commands ran. Not
+  `http.wait_for_successful_query`: with `test=true` Salt 3006 sends no request but still repeats
+  the query until the time is over, so every test run with a change would take three minutes.
 
 Pinning: `netbirdio/netbird-server` has version tags (0.85.1, 0.85.2). `netbirdio/dashboard` is
 versioned separately (`v2.102.1`) and upstream publishes no table of matching versions. Rule:

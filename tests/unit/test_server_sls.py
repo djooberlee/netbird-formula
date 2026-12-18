@@ -1,5 +1,6 @@
 """netbird.server: the files of the installer are reproduced, secrets stay hidden."""
 import difflib
+import subprocess
 
 import pytest
 import yaml
@@ -103,10 +104,31 @@ def test_req_s_3_when_compose_runs(pillar):
 
 def test_req_s_4_waits_only_after_a_start(pillar):
     function, wait = states(pillar)["netbird_server_answers"]
-    assert function == "http.wait_for_successful_query"
-    assert wait["name"] == "https://netbird.example.org/api/instance" and wait["status"] == 200
+    assert function == "cmd.run"  # http.wait_for_successful_query waits in vain with test=true
+    assert "https://netbird.example.org/api/instance" in wait["name"]
     assert wait["onchanges"] == [{"cmd": "netbird_server_up"}, {"cmd": "netbird_server_config"},
                                  {"cmd": "netbird_server_running"}]
+
+
+def wait_command(pillar, url, seconds):
+    name = states(pillar)["netbird_server_answers"][1]["name"]
+    assert name.count("timeout 180 ") == 1
+    name = name.replace("https://netbird.example.org", url).replace("timeout 180 ", "timeout %s " % seconds)
+    return subprocess.run(["sh", "-c", name], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          universal_newlines=True, timeout=60)
+
+
+def test_req_s_4_wait_command_succeeds_after_some_errors(pillar, fake):
+    """Traefik answers with 404 or 502 until the server behind it is ready."""
+    fake.instance_failures = 1
+    assert wait_command(pillar, fake.url, 30).returncode == 0
+    assert [r[1] for r in fake.requests] == ["/api/instance"] * 2
+
+
+def test_req_s_4_wait_command_gives_up(pillar):
+    result = wait_command(pillar, "http://127.0.0.1:1", 1)
+    assert result.returncode != 0
+    assert "does not answer" in result.stderr and "Traceback" not in result.stderr
 
 
 @pytest.mark.parametrize("key", ["auth_secret", "session_cookie_encryption_key",

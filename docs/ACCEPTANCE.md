@@ -167,7 +167,7 @@ with an empty line is not done.
 - REQ-S-1: `test_req_s_1_image_without_a_version`, `test_req_s_1_other_fixed_images`
 - REQ-S-2: `test_req_s_2_project_name_does_not_depend_on_the_directory`
 - REQ-S-3: `test_req_s_3_when_compose_runs`
-- REQ-S-4: `test_req_s_4_waits_only_after_a_start`
+- REQ-S-4: `test_req_s_4_waits_only_after_a_start`, `test_req_s_4_wait_command_succeeds_after_some_errors`, `test_req_s_4_wait_command_gives_up`
 - REQ-S-5: `test_req_s_5_missing_secret`, `test_req_s_5_and_g_4_secrets_are_hidden`
 - REQ-S-6: `test_req_s_6_nothing_is_removed`
 - REQ-S-7: `test_req_s_7_docker_is_checked_first`

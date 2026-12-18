@@ -14,6 +14,10 @@
   {%- endif -%}
 {%- endfor -%}
 {%- set dir = salt['pillar.get']('netbird:server:dir') -%}
+{%- set url = 'https://' ~ salt['pillar.get']('netbird:server:domain') ~ '/api/instance' -%}
+{%- set ask = 'python3 -c ' ~ ("import urllib.request; urllib.request.urlopen('" ~ url ~ "', timeout=5)") | quote -%}
+{%- set wait = 'timeout 180 sh -c ' ~ ('until ' ~ ask ~ ' 2>/dev/null; do sleep 2; done') | quote
+               ~ ' || { echo ' ~ (url ~ ' does not answer') | quote ~ ' >&2; exit 1; }' -%}
 {%- set all_running = 'test "$(docker compose ps --services --status running | sort | xargs)" = "dashboard netbird-server traefik"' %}
 
 netbird_server_docker:
@@ -75,12 +79,10 @@ netbird_server_running:
     - require:
       - cmd: netbird_server_config
 
+# Not http.wait_for_successful_query: with test=true it waits in vain until the time is over.
 netbird_server_answers:
-  http.wait_for_successful_query:
-    - name: https://{{ salt['pillar.get']('netbird:server:domain') }}/api/instance
-    - status: 200
-    - wait_for: 180
-    - request_interval: 3
+  cmd.run:
+    - name: {{ wait | json }}
     - onchanges:
       - cmd: netbird_server_up
       - cmd: netbird_server_config
