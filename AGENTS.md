@@ -1,0 +1,35 @@
+# Rules for contributors and coding agents
+
+`netbird-formula` is a Salt formula for a self-hosted NetBird VPN: panel server, gateways,
+panel objects through the REST API, and blocking of users removed in the identity provider.
+
+## Read first
+
+1. `docs/SPEC.md`: what must be built (requirements `REQ-*`).
+2. `docs/DESIGN.md`: how.
+3. `docs/ACCEPTANCE.md`: assumptions to verify, the test list, checks on a test instance.
+
+## How to work here
+
+- **Specification, then test, then code.** For a change of behaviour: edit `docs/SPEC.md`,
+  write or change the test, see it fail, then write the code. Every `REQ-*` has a test that
+  names it; the mapping is kept in `docs/ACCEPTANCE.md`.
+- Scripts use the Python standard library only and must run on Python 3.8. Run the tests with
+  your Python and with
+  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest && pytest -q"`.
+- Tests never touch a real panel: HTTP goes to the fakes in `tests/`.
+- Do not add features that the specification does not ask for.
+- Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`,
+  `chore:`).
+
+## This repository is public
+
+Nothing about a real installation belongs here: no host names, domains, IP addresses,
+people, company or customer names, tokens, keys, or paths of a private repository. Examples
+use `example.org` and the documentation address ranges (`192.0.2.0/24`, `198.51.100.0/24`).
+Notes about real installations live outside this repository.
+
+## Safety
+
+`netbird_apply.py` can remove VPN access for everyone. Never weaken a guard (`REQ-P-10` to
+`REQ-P-28`) to make a test or a run pass. Never print a secret, also not in an error message.

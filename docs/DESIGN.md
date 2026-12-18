@@ -1,0 +1,159 @@
+# netbird-formula: design
+
+How the specification ([SPEC.md](SPEC.md)) is implemented.
+
+## 1. Repository layout
+
+```
+netbird-formula/
+  AGENTS.md                 rules for contributors and coding agents (CLAUDE.md is a symlink)
+  README.md                 short human overview (write last)
+  pillar.example            full example, test instance values replaced by placeholders
+  netbird/                  the Salt state tree, linked into a Salt repo as salt/netbird
+    init.sls                includes nothing by default; documents the four states
+    map.jinja               defaults merged with pillar
+    server.sls
+    panel.sls
+    user_sync.sls
+    gateway.sls
+    macros.jinja            resources_from_map() for pillars (REQ-P-40)
+    files/
+      docker-compose.yml.jinja
+      config.yaml.jinja
+      dashboard.env.jinja
+      netbird_apply.py
+      netbird_user_sync.py
+      netbird_gateway.py
+      netbird-user-sync.service.jinja
+      netbird-user-sync.timer.jinja
+  tests/
+    fake_netbird.py         in-memory fake of the panel API (http.server)
+    fake_authentik.py
+    unit/test_apply_*.py, test_user_sync.py, test_gateway.py, test_sls_render.py
+  docs/
+    SPEC.md DESIGN.md ACCEPTANCE.md
+```
+
+## 2. `netbird_apply.py`
+
+One file, standard library only, importable as a module for tests (`main(argv)` returns the
+exit code; no work at import time).
+
+### 2.1 Flow
+
+```
+load desired.json -> validate (REQ-P-24) -> read token file
+-> GET everything (groups, peers, networks, per network resources and routers, policies, accounts)
+-> build actual model (ids replaced by names) -> diff -> plan (ordered list of actions)
+-> guards (REQ-P-11..14, 22, 23, 25) -> plan: print and exit
+                                     -> apply: execute actions in order, stop on first error
+-> print human lines, then the JSON line
+```
+
+Pure functions, each unit-tested without HTTP: `validate(desired)`, `normalise_actual(raw)`,
+`diff(desired, actual)`, `check_guards(plan, actual, limits)`, `render(plan)`.
+One thin class does HTTP (`Api.get/post/put/delete`), replaced by the fake server in tests.
+
+### 2.2 API used (NetBird 0.85.1; schema: `shared/management/http/api/openapi.yml` in netbirdio/netbird at tag v0.85.1)
+
+Header `Authorization: Token <personal access token>`, base `<url>/api`.
+
+| Object | Endpoints | Request fields (`*` required) |
+|---|---|---|
+| groups | `GET/POST /groups`, `GET/PUT/DELETE /groups/{id}` | `name*`, `peers` (ids), `resources` |
+| peers | `GET /peers` (read only: name to id) | |
+| networks | `GET/POST /networks`, `PUT/DELETE /networks/{id}` | `name*`, `description` |
+| resources | `GET/POST /networks/{id}/resources`, `PUT/DELETE .../{rid}` | `name*`, `address*`, `enabled*`, `groups*` (ids), `description` |
+| routers | `GET/POST /networks/{id}/routers`, `PUT/DELETE .../{rid}` | `peer` or `peer_groups` (ids), `metric*`, `masquerade*`, `enabled*` |
+| policies | `GET/POST /policies`, `PUT/DELETE /policies/{id}` | `name*`, `enabled*`, `description`, `rules*`: `name*`, `enabled*`, `action*` (accept, drop), `bidirectional*`, `protocol*` (all, tcp, udp, icmp, netbird-ssh), `ports`, `port_ranges`, `sources`, `destinations` (ids) |
+| account | `GET /accounts` (list with one item), `PUT /accounts/{id}` | `settings*` (whole object: read, change the keys we own, write back) |
+| token expiry | `GET /users/{userId}/tokens` | `expiration_date` |
+
+Notes:
+
+- `PUT` replaces the object: always send every required field, taken from the desired state
+  merged over the actual object for fields we do not own.
+- Groups in responses carry `issued` (`api`, `jwt`, `integration`) and their peers and
+  resources; a resource's `groups` come back as objects with `id` and `name`.
+- The resource `type` (`host`, `subnet`, `domain`) is derived by the panel from `address`.
+- The legacy `/api/routes` is a different, older mechanism. Do not use it.
+- `PUT /accounts/{id}` requires the complete `settings` object; sending a partial one may
+  reset other settings. Test this against the fake and verify on the test panel (V-6).
+
+### 2.3 What is unknown and must be measured (see ACCEPTANCE "verification")
+
+Limits on name length and characters; whether names must be unique per network; how the API
+reports a duplicate; whether deleting a network cascades; whether the token can find its own
+expiry; behaviour of clients with hundreds of domain resources.
+
+### 2.4 `panel.sls`
+
+```
+netbird_panel_dir            file.directory  <dir>/panel  700
+netbird_panel_token          file.managed    <dir>/panel/token         600, contents from pillar, show_changes: False
+netbird_panel_script         file.managed    <dir>/panel/netbird_apply.py  700, source salt://netbird/files/netbird_apply.py
+netbird_panel_desired        file.managed    <dir>/panel/desired.json  600, contents: pillar | json(sort_keys, indent) , show_changes: True
+netbird_panel_apply          cmd.run
+    name:  python3 <dir>/panel/netbird_apply.py apply --desired ... --token-file ... --url ...
+    stateful:
+      - test_name: <guard> python3 <dir>/panel/netbird_apply.py plan --desired <rendered-or-existing> ...
+    require: the three files
+```
+
+Two traps of `test=true` (REQ-P-7):
+
+1. First run: script and files are not on the host yet, so `test_name` cannot run them. Use a
+   shell guard in `test_name`: if the script is missing print the stateful line
+   `{"changed": true, "comment": "netbird_apply.py will be installed, then the panel is compared"}`.
+2. Later runs: in test mode `file.managed` does not write the new `desired.json`, so `plan`
+   would compare the *old* desired state. Options: (a) accept and say so in the comment;
+   (b) render the candidate to a second path with a state that also runs in test mode.
+   Start with (a), and show the `desired.json` diff (`show_changes: True`), which already tells
+   the operator what will be different.
+
+Salt `stateful` behaviour to rely on (Salt 3006, `salt/states/cmd.py`; verify in the image,
+V-1): the last line of stdout is parsed as JSON (or `key=value`); `changed` and `comment` are
+taken from it, the other keys become the state's changes; in test mode with `test_name` that
+command is executed instead, and the result is `None` when it reports a change; a non-zero
+exit code makes the state fail.
+
+## 3. `server.sls`
+
+`file.managed` for the three files from templates that reproduce the snapshot (REQ-G-8);
+`cmd.run` `docker compose up -d` with `onchanges` on the files plus an `unless`-style check
+for "all services running"; then a wait loop on `/api/instance`.
+
+Pinning: `netbirdio/netbird-server` has version tags (0.85.1, 0.85.2). `netbirdio/dashboard` is versioned separately:
+find the dashboard release that matches the server version before pinning.
+
+A restart of `netbird-server` interrupts the management and relay connections of all clients
+for some seconds; established direct tunnels survive. Therefore `up -d` must never run without
+a real change (REQ-S-3).
+
+## 4. `gateway.sls` and `netbird_gateway.py`
+
+Native states: `pkgrepo.managed`, `pkg.installed` (version, hold), `sysctl.present`,
+`service.running`.
+
+`netbird_gateway.py plan|apply --management-url ... --setup-key-file ... --wireguard-port ...
+--disable-dns --disable-client-routes`: reads `/var/lib/netbird/default.json` and
+`netbird status --json` (verify the flag, V-3), decides between "nothing", "register" and
+"change settings", prints the stateful line. Never prints the key. Check whether
+`netbird up --setup-key-file` exists in 0.85 (V-3); if not, pass the key through the
+`NB_SETUP_KEY` environment variable, not the command line.
+
+## 5. `user_sync.sls`
+
+`file.managed` for the script, an environment file (600) and two units; `service.enabled` for
+the timer.
+
+## 6. Tests
+
+- `pytest`, no network: HTTP goes to `tests/fake_netbird.py`, an in-memory implementation of
+  the endpoints in §2.2 that also records every request (to assert "only GET").
+- Run locally with the system Python and also under 3.8:
+  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest && pytest -q"`.
+- `.sls` rendering tests: render each state with example pillar (see how
+  `salt-k0s-formula/tests/unit/test_*_sls.py` does it) and assert on the produced states.
+- Integration checks on a test instance are listed in ACCEPTANCE.md.
+

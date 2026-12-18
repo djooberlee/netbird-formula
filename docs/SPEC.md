@@ -1,0 +1,434 @@
+# netbird-formula: specification
+
+Status: draft 1.
+Change rule: when behaviour changes, change this file and the test first, then the code.
+
+Related: [DESIGN.md](DESIGN.md) (how), [ACCEPTANCE.md](ACCEPTANCE.md) (how we know it works).
+
+## 1. Purpose
+
+A Salt formula that describes a self-hosted NetBird installation completely as code:
+the panel server, the gateways (routing peers), the objects inside the panel (groups,
+networks, resources, policies, account settings) and the job that blocks users who lost
+access in Authentik.
+
+NetBird is being evaluated as a replacement for OpenVPN. Today the route list of OpenVPN is
+built from Salt pillar and refreshed by a daily `state.apply openvpn`. The formula must give
+NetBird the same property: a server added to the pillar appears in NetBird after the next
+daily run, with no manual step.
+
+The formula has no knowledge of a particular installation: every instance (a panel and its
+gateways) is described only by its pillar, so test and production differ only in pillar.
+
+## 2. Scope
+
+In scope:
+
+| Component | State | Target host |
+|---|---|---|
+| Panel server (Docker Compose: Traefik, dashboard, netbird-server) | `netbird.server` | panel |
+| Objects in the panel through its REST API | `netbird.panel` | panel |
+| Blocking of users removed in Authentik | `netbird.user_sync` | panel |
+| Gateway: NetBird client as a routing peer | `netbird.gateway` | gateways |
+
+Out of scope (do not build, do not "improve"):
+
+- Clients on user devices (Windows, macOS, phones).
+- The identity provider side (application, groups, service account for the user sync).
+- DNS records, firewall rules and the installation of Docker: use the states you already
+  have for them. The formula only documents what it needs (§9).
+- Migration of OpenVPN users, removal of OpenVPN.
+- Enterprise features of NetBird (SCIM and the other `/api/integrations/*` endpoints).
+
+## 3. Terms
+
+Use the words of NetBird itself, in pillar, code and messages.
+
+| Term | Meaning |
+|---|---|
+| panel | the NetBird management server with its dashboard and REST API |
+| peer | a device registered in the panel (a user device or a gateway) |
+| gateway, routing peer | a peer that forwards traffic of other peers to resources |
+| group | a named set of peers and/or resources; policies refer to groups |
+| network | a container of resources plus the routers that reach them |
+| resource | one destination inside a network: host IP, subnet (CIDR) or domain |
+| router | the link "this peer (or peer group) routes this network" |
+| policy | a rule "source groups may reach destination groups" |
+| setup key | a secret used by a gateway to register without a browser login |
+| desired state | what the pillar says must exist |
+| managed object | an object created by this formula, recognised by the marker (§6.3) |
+
+## 4. General requirements
+
+- **REQ-G-1** Every state is idempotent: a second run right after a successful run reports no
+  changes and changes nothing.
+- **REQ-G-2** Every state supports `test=true`: it reports what would change and changes
+  nothing, on the host and in the panel.
+- **REQ-G-3** No host name, domain, IP address or secret is written in the formula. Everything
+  comes from pillar. Defaults may exist only for values that are the same everywhere.
+- **REQ-G-4** Secrets reach the formula only through pillar (from a secret store such as Vault;
+  the formula does not care how). Secrets are never placed on a command line, never
+  printed to stdout or stderr, never written to a file readable by others than root (mode 600).
+- **REQ-G-5** Scripts shipped by the formula use only the Python standard library and run on
+  Python 3.8 (Ubuntu 20.04) and newer.
+- **REQ-G-6** Things that a native Salt state does well (files, packages, services, timers,
+  sysctl) use the native state. `cmd.run` with `stateful` is used only where no good native
+  state exists (API objects, gateway registration, `docker compose up`).
+- **REQ-G-7** A state must work through `salt-ssh` and must not need custom modules synced to the host.
+- **REQ-G-8** Applying the formula to a host that was set up by hand must adopt it: no
+  reinstall, no new database, no new peer identity (see §5.4, §8.3).
+- **REQ-G-9** Messages, comments, code and commit messages are in English.
+
+## 5. `netbird.server`
+
+### 5.1 What it manages
+
+Directory `netbird:server:dir`, with:
+
+- `docker-compose.yml`, `config.yaml` (mode 600), `dashboard.env`, rendered from templates;
+- the running Compose project.
+
+### 5.2 Requirements
+
+- **REQ-S-1** Image versions are pinned in pillar (`netbirdio/netbird-server`,
+  `netbirdio/dashboard`, `traefik`). `latest` is rejected with a clear error.
+- **REQ-S-2** The Compose project name is fixed by the top-level `name:` key (default
+  `netbird`), so the Docker volumes (`netbird_netbird_data`,
+  `netbird_netbird_traefik_letsencrypt`) stay the same if the directory moves.
+- **REQ-S-3** `docker compose up -d` runs only when a rendered file changed or a container of
+  the project is not running. With `test=true` it reports and does nothing.
+- **REQ-S-4** After `up`, the state waits until `GET https://<domain>/api/instance` (no auth
+  needed, verify) answers, and fails if it does not within the timeout.
+- **REQ-S-5** The three secrets of `config.yaml` (`authSecret`,
+  `auth.sessionCookieEncryptionKey`, `store.encryptionKey`) come from pillar. The formula never
+  generates them. A missing secret is an error before any file is written.
+  Reason: with a different `store.encryptionKey` the existing database cannot be read.
+- **REQ-S-6** The state never removes Docker volumes, never runs `down -v`, never deletes the
+  data directory.
+- **REQ-S-7** Docker itself is not installed by this formula. The state fails with a clear message if `docker compose` is absent.
+
+### 5.3 Pillar
+
+```yaml
+netbird:
+  server:
+    domain: netbird.example.org
+    dir: /root/netbird
+    compose_project: netbird
+    letsencrypt_email: admin@example.org
+    images:
+      server: netbirdio/netbird-server:0.85.1
+      dashboard: netbirdio/dashboard:vX.Y.Z   # the release that matches the server
+      traefik: traefik:v3.7.18
+    stun_port: 3478
+    docker_subnet: 172.30.0.0/24
+    traefik_ip: 172.30.0.10
+    log_level: info
+    secrets:
+      auth_secret: <from the secret store>
+      session_cookie_encryption_key: <from the secret store>
+      store_encryption_key: <from the secret store>
+```
+
+### 5.4 Adoption of an existing panel
+
+A panel installed with the upstream `getting-started.sh` (combined server, Traefik) must be
+adopted. The templates reproduce the files that script generates, so that the first
+`test=true` on such a host shows only these differences: pinned image tags instead of `latest`,
+the `name:` key, comments and whitespace. Anything else in the diff is a bug in the template.
+
+## 6. `netbird.panel`
+
+This is the part where a mistake is expensive: it creates and deletes access. It is built
+first and test-first.
+
+### 6.1 How it works
+
+1. Salt renders `netbird:panel` from pillar into `<dir>/panel/desired.json` (mode 600).
+2. Salt puts the script `netbird_apply.py` next to it.
+3. A `cmd.run` state with `stateful` runs `netbird_apply.py apply`; its `test_name` runs
+   `netbird_apply.py plan`. The script compares the desired state with the panel and makes
+   the panel match.
+
+### 6.2 Script interface (contract)
+
+```
+netbird_apply.py plan  --desired FILE --token-file FILE [--url URL]
+netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
+```
+
+- **REQ-P-1** `plan` never sends a request other than `GET`.
+- **REQ-P-2** The last line of stdout is one JSON object for Salt `stateful`:
+  `{"changed": true|false, "comment": "...", "create": N, "update": N, "delete": N}`.
+  Lines before it are a human-readable list of changes, at most 10 names per object type and
+  action, then `... and N more`.
+- **REQ-P-3** Exit code 0: success (changed or not). Exit code 1: refused or failed; then
+  `changed` is false unless something was already changed, in which case the comment says
+  exactly what was done before the failure.
+- **REQ-P-4** `plan` and `apply` compute the same list of changes from the same input.
+- **REQ-P-5** The token is read from `--token-file` only. It never appears in output, even in
+  error messages and tracebacks. An unreadable or empty token file is an error.
+- **REQ-P-6** Running `apply` twice: the second run prints `"changed": false` and sends only
+  `GET` requests.
+- **REQ-P-7** The script works when its files are absent in `test=true` on the very first run:
+  the state reports "will be installed" instead of failing (handled in the `.sls`, see DESIGN).
+
+### 6.3 Ownership: what the script may touch
+
+- **REQ-P-10** Marker. Networks, resources and policies created by the script get the text
+  from `managed_marker` (default `Managed by Salt`) at the end of their `description`.
+  An object is *managed* if and only if its description ends with the marker.
+- **REQ-P-11** The script updates and deletes only managed objects. An object without the
+  marker is never changed or deleted, with two explicit exceptions:
+  `adopt: true` on a desired object (REQ-P-12) and the `absent` lists (REQ-P-13).
+- **REQ-P-12** If a desired object has the same name as an existing unmanaged object, the
+  script stops with an error that names it. With `adopt: true` on that object in pillar, the
+  script takes it over: updates it to the desired state and adds the marker.
+- **REQ-P-13** `absent` in pillar lists objects to delete by name whether managed or not
+  (`absent: {policies: [...], networks: [...], groups: [...]}`). Deleting a network deletes
+  its resources and routers. Names that do not exist are not an error.
+- **REQ-P-14** Groups have no description in the API, so they carry no marker. Rule: a group
+  named in the desired state is created if missing; **a group is deleted only through
+  `absent`**. Groups created by the identity provider (`issued` is `jwt` or `integration`)
+  are never created, changed or deleted, also not through `absent`; naming one is an error.
+- **REQ-P-15** Peers, users, setup keys, DNS settings, posture checks, the legacy `/api/routes`
+  and every other object type not named in §6.5 are never changed.
+- **REQ-P-16** The group `All` is built in: never created, changed or deleted. It may be
+  referenced by name.
+
+### 6.4 Safety limits
+
+- **REQ-P-20** If the panel does not answer, answers with an error status, or returns a body
+  that is not the expected JSON type, nothing is changed and the exit code is 1.
+- **REQ-P-21** All `GET` requests needed for the plan are done before the first change. A
+  failure while reading means zero changes.
+- **REQ-P-22** Mass delete guard. If the plan deletes more than `limits:max_delete` objects
+  (default 25) or more than `limits:max_delete_percent` (default 20) of the managed objects
+  of that type, the script refuses, lists what it would delete, and exits 1. This guards
+  against a pillar that rendered empty by mistake. The guard is lifted only by
+  `limits:allow_mass_delete: true` in pillar.
+- **REQ-P-23** A desired state with zero networks while managed networks exist is refused
+  under the same rule, whatever the limits say, unless `allow_mass_delete` is true.
+- **REQ-P-24** `desired.json` is validated before any request: schema version, types, unique
+  names per type, every referenced group exists in `groups` (or is `All`, or is an existing
+  group listed in `external_groups`), valid `address` (IPv4 host, IPv4 CIDR, or domain,
+  optionally starting with `*.`). Any error stops the run with all errors listed.
+- **REQ-P-25** Keep-out. A resource whose address equals or contains an address from
+  `keep_out` (panel, gateways, identity provider) is not created; it is listed in the output
+  as skipped. Reason: routing the panel or a gateway into its own tunnel breaks the VPN.
+- **REQ-P-26** Order of changes: create groups, then networks, routers, resources, then
+  policies, then account settings; deletions in reverse order (policies, resources, routers,
+  networks, groups). A policy is never left pointing at a deleted group.
+- **REQ-P-27** On an error in the middle of `apply` the script stops at once (no further
+  changes), reports what was done, exits 1. The next run continues from the real state of the
+  panel: there is no local state file to repair.
+- **REQ-P-28** Token expiry. If the token expires in fewer than `limits:token_warn_days`
+  (default 30) days, the comment starts with a warning. (Needs the token's own id, see DESIGN;
+  if the API does not allow it, drop this requirement and record why.)
+
+### 6.5 Managed object types and compared fields
+
+Only these fields are compared and written. A field not listed is left as the panel has it.
+
+| Type | Identity | Fields |
+|---|---|---|
+| group | `name` | `peers` only when the key `peers` is present in pillar (list of peer names) |
+| network | `name` | `description` |
+| router | network + `peer` name or sorted `peer_groups` | `metric`, `masquerade`, `enabled` |
+| resource | network + `name` | `address`, `enabled`, `groups` (names), `description` |
+| policy | `name` | `description`, `enabled`, and its rules: `name`, `enabled`, `action`, `bidirectional`, `protocol`, `ports`, `port_ranges`, `sources`, `destinations` (group names) |
+| account settings | single | only the keys present under `settings` in pillar, including nested `extra` |
+
+- **REQ-P-30** Lists that are sets (group names, peer names, ports) are compared without
+  regard to order.
+- **REQ-P-31** Names are compared exactly, case-sensitive.
+- **REQ-P-32** A router may refer to a peer by name. If that peer is not registered yet, the
+  router is skipped with a warning and the run still succeeds; other objects are applied.
+  Preferred form is `peer_groups`, which has no such dependency.
+- **REQ-P-33** Duplicate addresses inside one network are an error of validation (REQ-P-24).
+  The pillar is responsible for removing duplicates (the example macro does it).
+
+### 6.6 Pillar
+
+```yaml
+netbird:
+  panel:
+    url: https://netbird.example.org
+    token: <from the secret store>
+    managed_marker: Managed by Salt
+    limits:
+      max_delete: 25
+      max_delete_percent: 20
+      allow_mass_delete: false
+      token_warn_days: 30
+    keep_out:                # never routed into the tunnel
+      - 192.0.2.10           # panel
+      - 192.0.2.20           # gateway
+      - 192.0.2.30           # identity provider
+    settings:
+      peer_login_expiration_enabled: true
+      peer_login_expiration: 86400
+      extra:
+        user_approval_required: true
+    external_groups: []      # groups that exist and are only referenced, e.g. from the IdP
+    groups:
+      gw-test: {}
+      vpn-users: {}
+      res-servers: {}
+    networks:
+      servers:
+        description: Servers from Salt pillar
+        routers:
+          - peer_groups: [gw-test]
+            metric: 9999
+            masquerade: true
+            enabled: true
+        resources:
+          - name: gitlab1.example.org
+            address: 198.51.100.74
+            groups: [res-servers]
+          - name: example-org
+            address: '*.example.org'
+            groups: [res-servers]
+    policies:
+      vpn-users-to-servers:
+        enabled: true
+        rules:
+          - name: all
+            action: accept
+            bidirectional: false
+            protocol: all
+            sources: [vpn-users]
+            destinations: [res-servers]
+      Default:
+        adopt: true
+        enabled: false
+    absent:
+      networks: [old-network]
+      policies: [old-policy]
+      groups: [old-group]
+```
+
+Defaults: `enabled: true` for resources, routers, policies and rules; `masquerade: true`;
+`metric: 9999`; `description: ''`.
+
+### 6.7 Routes from Salt pillar
+
+- **REQ-P-40** The resource list is ordinary pillar data, so it can be built with Jinja from
+  whatever the Salt repository already knows: maps of server names to addresses, lists of
+  domains, static networks. A scheduled `state.apply netbird.panel` then keeps the panel in
+  step with the pillar.
+  The formula ships an example (`pillar.example`) and a reusable Jinja macro that turns a
+  `name: ip` map into resources: unique by address, name is the server name, sorted, so the
+  rendered file is stable between runs.
+- **REQ-P-41** Resource names must be valid for the API. The macro and the validator agree on
+  the allowed characters and maximum length (to be measured against the API, see
+  ACCEPTANCE V-4).
+- **REQ-P-42** Rendering the same pillar twice gives a byte-identical `desired.json` (sorted
+  keys, no timestamps), otherwise `file.managed` would report a change on every run.
+
+## 7. `netbird.user_sync`
+
+NetBird asks the identity provider again only when a peer session expires (24 hours by
+default), so a user removed there keeps VPN access until then; blocking the user in NetBird
+cuts it at once. The formula installs a script that does this and runs it by a systemd timer:
+
+- **REQ-U-1** A NetBird user is blocked when the Authentik account with the same email does
+  not exist, is deactivated, or is in none of `allowed_groups`.
+- **REQ-U-2** Owner, local (`idp_id` `local`), service users and already blocked users are
+  skipped. A user without an email is skipped and reported.
+- **REQ-U-3** Never unblocks.
+- **REQ-U-4** If Authentik does not answer, or returns no active users, nothing is changed and
+  the exit code is not zero.
+- **REQ-U-5** If more than `max_block` (default 3) users would be blocked in one run, nothing
+  is changed and the exit code is not zero.
+- **REQ-U-6** Without `--apply` it only prints what it would do.
+- **REQ-U-7** Several Authentik accounts with one email: access stays if any of them is
+  active and in an allowed group.
+- **REQ-U-8** Tokens are read from an environment file (mode 600, root) rendered from pillar.
+- **REQ-U-9** systemd: a oneshot service and a timer (default every minute). A failed run
+  leaves the unit in the `failed` state so that monitoring can see it.
+- **REQ-U-10** `test=true` of the state does not start the service.
+
+```yaml
+netbird:
+  user_sync:
+    enabled: true
+    netbird_url: https://netbird.example.org
+    netbird_token: <from the secret store>
+    authentik_url: https://authentik.example.org
+    authentik_token: <from the secret store, a user that may only view users and groups>
+    allowed_groups: [authentik Admins, DevOps, NetBird]
+    max_block: 3
+    interval: 1min
+```
+
+## 8. `netbird.gateway`
+
+### 8.1 What it manages
+
+The NetBird client package and its registration in the panel as a routing peer.
+
+### 8.2 Requirements
+
+- **REQ-W-1** The apt repository of NetBird and its key are configured; the package version is
+  pinned in pillar and held.
+- **REQ-W-2** Registration: `netbird up` with the management URL and a setup key runs only
+  when the host is not registered in that panel. The setup key is passed through a root-only
+  file, removed after use.
+- **REQ-W-3** Settings (`wireguard_port`, `disable_dns`, `disable_client_routes`) are compared
+  with the client's stored configuration; `netbird up` with the new flags runs only when one
+  differs. A registered host keeps its identity (`PrivateKey` in `/var/lib/netbird/default.json`
+  is never regenerated).
+- **REQ-W-4** `net.ipv4.ip_forward` is 1 (and `net.ipv6.conf.all.forwarding` when
+  `ipv6_forwarding: true`).
+- **REQ-W-5** The state never runs `netbird down`, `netbird deregister` or removes
+  `/var/lib/netbird`.
+- **REQ-W-6** `test=true` reports whether registration or a settings change would happen and
+  does nothing.
+- **REQ-W-7** The service `netbird` is enabled and running.
+
+```yaml
+netbird:
+  gateway:
+    management_url: https://netbird.example.org
+    version: 0.85.1
+    setup_key: <from the secret store>
+    wireguard_port: 51820
+    disable_dns: true            # the hosts run their own unbound
+    disable_client_routes: true  # a gateway serves routes, it does not consume them
+    ipv6_forwarding: false
+```
+
+### 8.3 Adoption of an existing gateway
+
+On a host that is already registered with the same panel and settings, the first run must
+report no changes except possibly the package hold.
+
+## 9. What the hosts need (documented, not managed here)
+
+| Host | Needs | Where it is configured |
+|---|---|---|
+| panel | TCP 443 and 80 from anywhere (Let's Encrypt, clients), UDP 3478 (STUN) | your firewall state |
+| gateway | UDP 51820 (the WireGuard port) from anywhere | your firewall state |
+| panel | DNS A record, not behind an HTTP proxy such as Cloudflare (UDP would not pass) | your DNS |
+
+Known behaviour of a gateway that the operators must know (not a defect of the formula):
+
+- NetBird adds `-A INPUT -i wt0 -j ACCEPT` and `-A FORWARD -i wt0 -j ACCEPT` ahead of ufw:
+  what VPN users can reach on the gateway is limited only by the policies in the panel.
+  Therefore the built-in `Default` policy (all to all) must be disabled before real use.
+- Software that watches network interfaces may react when `wt0` appears (a local Kubernetes
+  was seen to restart).
+
+## 10. Scheduled run
+
+`netbird.panel` is meant to be applied on a schedule (for example daily) by whatever runs
+your Salt jobs, so that changes of the pillar data reach the panel without a manual step.
+The formula does not install a scheduler.
+
+## 11. Traceability
+
+Every `REQ-*` above has at least one test that names it (ACCEPTANCE.md lists the mapping).
+A requirement without a test is not done. A test without a requirement means the specification
+is incomplete: add the requirement first.
