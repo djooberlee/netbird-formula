@@ -32,6 +32,7 @@ def test_req_p_24_defaults(desired):
     assert out["networks"]["net"]["resources"][0]["enabled"] is True
     assert out["policies"]["access"]["enabled"] is True
     assert out["limits"] == {"max_delete": 25, "max_delete_percent": 20,
+                             "percent_min_objects": 10,
                              "allow_mass_delete": False, "token_warn_days": 30}
 
 
@@ -62,6 +63,12 @@ def test_req_p_24_accepts_group_all_and_external(desired):
 def test_req_p_24_rejects_schema_version(desired, version):
     desired["schema_version"] = version
     has(desired, "schema_version")
+
+
+@pytest.mark.parametrize("value", [-1, "10", True, None, 1.5])
+def test_req_p_22_rejects_percent_min_objects(desired, value):
+    desired["limits"] = {"percent_min_objects": value}
+    has(desired, "limits", "percent_min_objects")
 
 
 @pytest.mark.parametrize("value", [None, [], "x", 1])

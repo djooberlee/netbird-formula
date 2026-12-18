@@ -75,6 +75,8 @@ Guards (REQ-P-20..23, 27):
 - more deletes than `max_delete`, and more than `max_delete_percent`: refused, exit 1, zero
   non-GET requests; with `allow_mass_delete` it proceeds; objects deleted together with their
   network are counted;
+- the percentage is ignored for a type with `percent_min_objects` managed objects or fewer and
+  checked with one more; `max_delete` applies in both cases;
 - zero desired networks with managed networks present: refused;
 - panel returns 500, 401, HTML, a JSON list where an object is expected, a timeout: exit 1,
   zero non-GET requests;
@@ -130,7 +132,7 @@ One step at a time, `test=true` before every apply. Order matters.
 | A-3 | `state.apply netbird.server` | containers up, same volumes, dashboard opens, existing peers connected, login through Authentik works |
 | A-4 | `state.apply netbird.server` again | zero changes |
 | A-5 | `state.apply netbird.gateway test=true`, then apply, on the gateway | no re-registration, peer keeps its NetBird IP, other services of the host untouched |
-| A-6 | `state.apply netbird.panel test=true` with a small pillar (one network, ten resources, so that A-10 stays under `max_delete_percent`) | plan lists exactly these creates |
+| A-6 | `state.apply netbird.panel test=true` with a small pillar (one network, twelve resources: A-11 needs more than `percent_min_objects` after A-10) | plan lists exactly these creates |
 | A-7 | apply A-6, then again | objects exist with the marker; second run zero changes |
 | A-8 | change one resource by hand in the dashboard, run again | it is put back; nothing else changes |
 | A-9 | create an unmanaged object by hand, run again | it is left alone |
@@ -186,7 +188,7 @@ with an empty line is not done.
 - REQ-P-19: `test_req_p_19_unmanaged_resource_in_a_removed_network`
 - REQ-P-20: `test_req_p_20_strange_answer`, `test_req_p_20_strange_account`, `test_req_p_20_timeout`, `test_req_p_20_nobody_listens`
 - REQ-P-21: `test_req_p_21_failed_read_changes_nothing`
-- REQ-P-22: `test_req_p_22_absolute_limit`, `test_req_p_22_at_the_limit_is_allowed`, `test_req_p_22_percent`, `test_req_p_22_two_of_ten_is_allowed`, `test_req_p_22_network_counts_with_its_content`, `test_req_p_22_absent_network_counts_with_its_content`
+- REQ-P-22: `test_req_p_22_absolute_limit`, `test_req_p_22_at_the_limit_is_allowed`, `test_req_p_22_percent`, `test_req_p_22_two_of_eleven_is_allowed`, `test_req_p_22_percent_is_ignored_for_ten_objects`, `test_req_p_22_percent_min_objects_from_pillar`, `test_req_p_22_one_policy_of_three`, `test_req_p_22_absolute_limit_for_few_objects`, `test_req_p_22_types_are_counted_separately`, `test_req_p_22_network_counts_with_its_content`, `test_req_p_22_absent_network_counts_with_its_content`, `test_req_p_22_rejects_percent_min_objects`
 - REQ-P-23: `test_req_p_23_zero_networks`, `test_req_p_23_empty_panel_is_fine`
 - REQ-P-24: `test_req_p_24_external_group_must_exist`, `test_req_p_24_accepts_base`, `test_req_p_24_defaults`, `test_req_p_24_accepts_address`, `test_req_p_24_rejects_address`, `test_req_p_24_accepts_group_all_and_external`, `test_req_p_24_rejects_schema_version`, `test_req_p_24_rejects_non_object`, `test_req_p_24_rejects_missing_section`, `test_req_p_24_rejects_bad_section`, `test_req_p_24_unknown_keys_everywhere`, `test_req_p_24_rejects_missing_resource_key`, `test_req_p_24_rejects_non_boolean`, `test_req_p_24_unknown_group`, `test_req_p_24_reports_all_errors_at_once`, `test_req_p_24_resource_names_unique_in_panel`, `test_req_p_24_rejects_router`, `test_req_p_24_rejects_duplicate_router`, `test_req_p_24_invalid_never_reaches_the_panel`
 - REQ-P-25: `test_req_p_25_keep_out`, `test_req_p_25_long_list_is_cut`

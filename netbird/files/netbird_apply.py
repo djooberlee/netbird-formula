@@ -28,8 +28,8 @@ SHOWN_NAMES = 10
 NAME_LENGTH = 255
 ALL = "All"
 DEFAULT_MARKER = "Managed by Salt"
-DEFAULT_LIMITS = {"max_delete": 25, "max_delete_percent": 20, "allow_mass_delete": False,
-                  "token_warn_days": 30}
+DEFAULT_LIMITS = {"max_delete": 25, "max_delete_percent": 20, "percent_min_objects": 10,
+                  "allow_mass_delete": False, "token_warn_days": 30}
 TYPES = ("group", "network", "router", "resource", "policy", "settings")
 
 SETTINGS = {
@@ -225,7 +225,7 @@ def _limits(check, value):
     data = check.mapping("limits", value, DEFAULT_LIMITS)
     out = {key: check.number("limits", data, key, DEFAULT_LIMITS[key], 0, high)
            for key, high in (("max_delete", 10 ** 9), ("max_delete_percent", 100),
-                             ("token_warn_days", 10 ** 5))}
+                             ("percent_min_objects", 10 ** 9), ("token_warn_days", 10 ** 5))}
     out["allow_mass_delete"] = check.typed("limits", data, "allow_mass_delete", bool, False)
     return out
 
@@ -801,6 +801,8 @@ def check_guards(plan, limits):
                       % (total, limits["max_delete"]))
     for kind in TYPES:
         count, have = sum(a.managed.get(kind, 0) for a in deletes), plan.managed[kind]
+        if have <= limits["percent_min_objects"]:
+            continue  # one policy of three is not a mass delete; max_delete still applies
         if count * 100 > have * limits["max_delete_percent"]:
             errors.append("%d of %d managed objects of type %s would be deleted, "
                           "max_delete_percent is %d%%"

@@ -254,7 +254,6 @@ def test_req_p_15_and_16_other_types_untouched(run, fake, desired):
 
 
 def test_req_p_17_router_not_in_pillar(run, applied, desired):
-    desired["limits"] = {"max_delete_percent": 100}
     nid = applied.by_name("networks", "net")["id"]
     extra = applied.add_router(nid, peer=applied.add_peer("gw1"))
     foreign = applied.add_router(applied.add_network("other"), peer=applied.add_peer("gw2"))

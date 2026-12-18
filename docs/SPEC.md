@@ -221,7 +221,9 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   of that type, the script refuses, lists what it would delete, and exits 1. This guards
   against a pillar that rendered empty by mistake. The guard is lifted only by
   `limits:allow_mass_delete: true` in pillar. `max_delete` is compared with the sum over all
-  types. Resources and routers that disappear together with their network are counted, also
+  types and always applies. The percentage is checked only for a type with more than
+  `limits:percent_min_objects` (default 10) managed objects in the panel: otherwise removing
+  one policy of three would need `allow_mass_delete`, and people would get used to setting it. Resources and routers that disappear together with their network are counted, also
   for a network listed in `absent`.
 - **REQ-P-23** A desired state with zero networks while managed networks exist is refused
   under the same rule, whatever the limits say, unless `allow_mass_delete` is true.
@@ -299,6 +301,7 @@ netbird:
     limits:
       max_delete: 25
       max_delete_percent: 20
+      percent_min_objects: 10  # the percentage is checked only above this number of objects
       allow_mass_delete: false
       token_warn_days: 30
     keep_out:                # never routed into the tunnel

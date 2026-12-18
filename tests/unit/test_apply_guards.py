@@ -44,7 +44,7 @@ def test_req_p_22_at_the_limit_is_allowed(run, fake, desired):
 
 
 def test_req_p_22_percent(run, fake, desired):
-    run("apply", fill(desired, 7))  # 10 resources
+    run("apply", fill(desired, 8))  # 11 resources
     fake.requests.clear()
     resources = desired["networks"]["net"]["resources"]
     del resources[-3:]
@@ -55,10 +55,55 @@ def test_req_p_22_percent(run, fake, desired):
     assert run("apply", desired).counts == (0, 0, 3)
 
 
-def test_req_p_22_two_of_ten_is_allowed(run, fake, desired):
-    run("apply", fill(desired, 7))
+def test_req_p_22_two_of_eleven_is_allowed(run, fake, desired):
+    run("apply", fill(desired, 8))
     del desired["networks"]["net"]["resources"][-2:]
     assert run("apply", desired).counts == (0, 0, 2)
+
+
+def test_req_p_22_percent_is_ignored_for_ten_objects(run, fake, desired):
+    run("apply", fill(desired, 7))  # 10 resources
+    del desired["networks"]["net"]["resources"][-3:]
+    assert run("apply", desired).counts == (0, 0, 3)
+
+
+def test_req_p_22_percent_min_objects_from_pillar(run, fake, desired):
+    run("apply", fill(desired, 7))  # 10 resources
+    fake.requests.clear()
+    del desired["networks"]["net"]["resources"][-3:]
+    desired["limits"] = {"percent_min_objects": 9}
+    result = run("apply", desired)
+    refused(result, fake)
+    assert "%" in result.comment
+
+
+def test_req_p_22_one_policy_of_three(run, fake, desired):
+    for name in ("second", "third"):
+        desired["policies"][name] = desired["policies"]["access"]
+    run("apply", desired)
+    del desired["policies"]["third"]
+    assert run("apply", desired).counts == (0, 0, 1)
+
+
+def test_req_p_22_absolute_limit_for_few_objects(run, fake, desired):
+    run("apply", fill(desired, 7))
+    fake.requests.clear()
+    del desired["networks"]["net"]["resources"][-3:]
+    desired["limits"] = {"max_delete": 2}
+    refused(run("apply", desired), fake)
+
+
+def test_req_p_22_types_are_counted_separately(run, fake, desired):
+    """Many resources do not switch the percentage on for few policies, and the other way."""
+    desired["policies"]["second"] = desired["policies"]["access"]
+    run("apply", fill(desired, 20))
+    fake.requests.clear()
+    del desired["policies"]["second"]
+    assert run("plan", desired).code == 0
+    del desired["networks"]["net"]["resources"][-5:]
+    result = run("apply", desired)
+    refused(result, fake)
+    assert "type resource" in result.comment and "type policy" not in result.comment
 
 
 def test_req_p_22_network_counts_with_its_content(run, fake, desired):
