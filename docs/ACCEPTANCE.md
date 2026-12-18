@@ -12,7 +12,7 @@ differs. Items marked (host) need a read-only command on a server.
 |---|---|---|---|
 | V-1 | Does `cmd.run` `stateful` with `test_name` behave as DESIGN §2.4 says in the Salt of the image? | Read `salt/states/cmd.py` inside the image built by `./.docker_build.sh` (version 3006). | **No, DESIGN was wrong.** Salt 3006.31: the whole stdout must be one JSON object; text before a JSON line fails the state (tried with the parser of the image). `test_name`, `None` in test mode and failure on a non-zero exit code work as described. REQ-P-2 and DESIGN §2.4 corrected: the list of changes goes to stderr. |
 | V-2 | Is `GET /api/instance` reachable without a token? | `curl -s -o /dev/null -w '%{http_code}' https://<domain>/api/instance` | Yes. 200 without a token, body `{"setup_required":false}`; the source registers the path as a bypass of authentication. |
-| V-3 | Does the 0.85 client have `netbird up --setup-key-file` and `netbird status --json`? | (host) `netbird up --help`, `netbird status --help` on the gateway | |
+| V-3 | Does the 0.85 client have `netbird up --setup-key-file` and `netbird status --json`? | (host) `netbird up --help`, `netbird status --help` on the gateway | Yes, both (client 0.85.1 in a container, no host needed). But `netbird up` on a connected client ignores new flags and exits with 0; only `down` and `up` change a setting, the identity and the address stay. Without access to the URL in its configuration the client stays in `Connecting` and `up` may never return. REQ-W-3, 5, 8, 9 written from this. |
 | V-4 | Limits for names of groups, networks, resources, policies: length, characters, uniqueness; what a duplicate returns. | OpenAPI file first; then the panel source (`management/server` in netbirdio/netbird at tag v0.85.1); last, against a test panel with a throwaway network. | From the source. Networks, resources: no limit of length or characters, even empty is accepted; groups, policies: only not empty. Unique: resource names per **account** (duplicate: 422), API groups (409). Not unique: networks, policies, groups from an identity provider. Own rule set in REQ-P-41; REQ-P-18, 24, 26 changed. Not tried on a panel. |
 | V-5 | Does `DELETE /networks/{id}` remove its resources and routers? | Source, then test panel as in V-4. | Yes, in one transaction: resources, then routers, then the network (source). Deleting a resource that a reverse proxy service uses is refused. |
 | V-6 | Does `PUT /accounts/{id}` need the whole `settings` object? Does a partial one reset the rest? | Source (`shared/management/http/api`, handler of accounts). Never try on the panel with a partial object. | Yes, the whole object. Missing keys are reset to zero values; a missing `extra` is kept, a partial `extra` is reset inside (source). REQ-P-35, 36 added. |
@@ -112,7 +112,8 @@ without groups, a user that cannot be blocked, missing settings, tokens not in t
 With a fake `default.json` and a fake `netbird` command on `PATH`: not registered gives
 "register"; registered with equal settings gives nothing; one setting differs gives "change";
 another management URL gives an error (never re-register silently); the key is not printed;
-`plan` runs no changing command.
+`plan` runs no changing command; `up` that claims success but changed nothing is a failure; `up`
+that fails after `down` is tried again and reported; a client that does not answer is an error.
 
 ### 2.4 `.sls` rendering
 
@@ -155,21 +156,21 @@ Fill in while writing tests: one line per requirement, `REQ-id: test names`. A r
 with an empty line is not done.
 
 - REQ-G-1: `test_req_p_6_and_g_1_second_run`
-- REQ-G-2:
-- REQ-G-3:
-- REQ-G-4: `test_req_g_4_modes`, `test_req_g_4_token_is_not_in_the_rendered_state`
-- REQ-G-5:
-- REQ-G-6:
-- REQ-G-7:
-- REQ-G-8:
-- REQ-G-9:
-- REQ-S-1:
-- REQ-S-2:
-- REQ-S-3:
-- REQ-S-4:
-- REQ-S-5:
-- REQ-S-6:
-- REQ-S-7:
+- REQ-G-2: the plan and test-run tests of each state (`test_req_p_7_*`, `test_req_w_6_*`, `test_req_u_10_*`); on an instance A-1, A-2, A-5, A-6
+- REQ-G-3: `test_req_g_3_values_come_from_pillar`
+- REQ-G-4: `test_req_g_4_modes`, `test_req_g_4_token_is_not_in_the_rendered_state`, `test_req_s_5_and_g_4_secrets_are_hidden`
+- REQ-G-5: the whole suite runs on Python 3.8 without further packages for the scripts
+- REQ-G-6: `test_states` of each state
+- REQ-G-7: no custom modules in the repository; on an instance A-1 to A-6
+- REQ-G-8: `test_req_g_8_files_equal_the_installer`, `test_req_g_8_compose_file_differs_only_where_allowed`
+- REQ-G-9: review
+- REQ-S-1: `test_req_s_1_image_without_a_version`, `test_req_s_1_other_fixed_images`
+- REQ-S-2: `test_req_s_2_project_name_does_not_depend_on_the_directory`
+- REQ-S-3: `test_req_s_3_when_compose_runs`
+- REQ-S-4: `test_req_s_4_waits_only_after_a_start`
+- REQ-S-5: `test_req_s_5_missing_secret`, `test_req_s_5_and_g_4_secrets_are_hidden`
+- REQ-S-6: `test_req_s_6_nothing_is_removed`
+- REQ-S-7: `test_req_s_7_docker_is_checked_first`
 - REQ-P-1: `test_req_p_1_plan_only_reads`
 - REQ-P-2: `test_req_p_2_one_json_object_with_all_keys`, `test_req_p_2_list_is_on_stderr_and_cut`, `test_req_p_2_wrong_arguments`
 - REQ-P-3: `test_req_p_3_first_change_fails`, `test_req_p_3_exception_is_not_a_traceback`
@@ -220,10 +221,12 @@ with an empty line is not done.
 - REQ-U-11: `test_req_u_11_one_failure_does_not_protect_the_others`
 - REQ-U-12: `test_req_u_12_disabled`
 - REQ-U-13: `test_req_u_13_missing_setting`, `test_req_u_13_bad_setting`, `test_req_u_13_missing_key`
-- REQ-W-1:
-- REQ-W-2:
-- REQ-W-3:
-- REQ-W-4:
-- REQ-W-5:
-- REQ-W-6:
-- REQ-W-7:
+- REQ-W-1: `test_req_w_1_repository_and_package`, `test_req_w_1_version_is_fixed`
+- REQ-W-2: `test_req_w_2_register`, `test_req_w_2_key_is_removed_after_a_failure`, `test_req_w_2_registration_without_a_key`, `test_req_w_2_setup_key`, `test_req_w_2_nothing_can_fail_between_the_key_and_the_script`
+- REQ-W-3: `test_req_w_3_nothing_to_do`, `test_req_w_3_one_setting_differs`, `test_req_w_3_stopped_client_is_connected_again`, `test_req_w_3_options`
+- REQ-W-4: `test_req_w_4_forwarding`
+- REQ-W-5: `test_req_w_5_up_fails_once_after_down`, `test_req_w_5_up_keeps_failing_after_down`, `test_req_w_5_down_fails`, `test_req_w_5_lost_ssh_does_not_stop_the_script`, `test_req_w_5_never_deregisters`, `test_req_w_5_no_dangerous_command`
+- REQ-W-6: `test_req_w_6_plan_when_the_client_is_not_installed`, `test_req_w_6_first_test_run`
+- REQ-W-7: `test_req_w_7_service`
+- REQ-W-8: `test_req_w_8_another_panel`, `test_req_w_8_registered_in_the_cloud`, `test_req_w_8_other_scheme_or_port_is_another_panel`
+- REQ-W-9: `test_req_w_9_up_that_changes_nothing_is_a_failure`, `test_req_w_9_not_connected_after_up`, `test_req_w_9_identity_changed`, `test_req_w_9_hanging_up`, `test_req_w_9_client_gives_no_clear_state`

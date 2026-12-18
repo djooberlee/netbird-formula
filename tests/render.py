@@ -19,7 +19,8 @@ def _raise(message):
 
 
 def _environment():
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ROOT)), extensions=["jinja2.ext.do"])
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ROOT)),
+                             extensions=["jinja2.ext.do"], keep_trailing_newline=True)
     # Markup, as in Salt: joining such a value with ~ escapes the quotes of the other part.
     env.filters["json"] = lambda value, sort_keys=True, indent=None: markupsafe.Markup(json.dumps(
         value, sort_keys=sort_keys, indent=indent, ensure_ascii=False))

@@ -91,17 +91,21 @@ Directory `netbird:server:dir`, with:
 ### 5.2 Requirements
 
 - **REQ-S-1** Image versions are pinned in pillar (`netbirdio/netbird-server`,
-  `netbirdio/dashboard`, `traefik`). `latest` is rejected with a clear error.
+  `netbirdio/dashboard`, `traefik`). `latest` and an image without a tag are rejected with a
+  clear error.
 - **REQ-S-2** The Compose project name is fixed by the top-level `name:` key (default
   `netbird`), so the Docker volumes (`netbird_netbird_data`,
   `netbird_netbird_traefik_letsencrypt`) stay the same if the directory moves.
 - **REQ-S-3** `docker compose up -d` runs only when a rendered file changed or a container of
-  the project is not running. With `test=true` it reports and does nothing.
+  the project is not running. With `test=true` it reports and does nothing. When `config.yaml`
+  changed, the container `netbird-server` is created anew: the file is mounted, so Compose does
+  not see that its content changed and would leave the old configuration running.
 - **REQ-S-4** After `up`, the state waits until `GET https://<domain>/api/instance` (no auth
   needed) answers, and fails if it does not within the timeout.
 - **REQ-S-5** The three secrets of `config.yaml` (`authSecret`,
   `auth.sessionCookieEncryptionKey`, `store.encryptionKey`) come from pillar. The formula never
-  generates them. A missing secret is an error before any file is written.
+  generates them. A missing secret is an error before any file is written. They are not in the
+  rendered state, and the diff of `config.yaml` is not shown.
   Reason: with a different `store.encryptionKey` the existing database cannot be read.
 - **REQ-S-6** The state never removes Docker volumes, never runs `down -v`, never deletes the
   data directory.
@@ -434,18 +438,27 @@ The NetBird client package and its registration in the panel as a routing peer.
   pinned in pillar and held.
 - **REQ-W-2** Registration: `netbird up` with the management URL and a setup key runs only
   when the host is not registered in that panel. The setup key is passed through a root-only
-  file, removed after use.
+  file, which is written only for a registration and removed after use, also after a failure.
 - **REQ-W-3** Settings (`wireguard_port`, `disable_dns`, `disable_client_routes`) are compared
-  with the client's stored configuration; `netbird up` with the new flags runs only when one
-  differs. A registered host keeps its identity (`PrivateKey` in `/var/lib/netbird/default.json`
-  is never regenerated).
+  with the client's stored configuration and changed only when one differs. A registered host
+  keeps its identity (`PrivateKey` in `/var/lib/netbird/default.json` is never regenerated).
 - **REQ-W-4** `net.ipv4.ip_forward` is 1 (and `net.ipv6.conf.all.forwarding` when
   `ipv6_forwarding: true`).
-- **REQ-W-5** The state never runs `netbird down`, `netbird deregister` or removes
-  `/var/lib/netbird`.
+- **REQ-W-5** The state never runs `netbird deregister` and never removes `/var/lib/netbird`.
+  `netbird down` runs in one case only: to change a setting (REQ-W-3), directly followed by
+  `netbird up`. There is no other way: on a connected client `netbird up` ignores new flags,
+  prints "Already connected" and exits with 0. The users of the gateway lose it for some
+  seconds. A lost SSH connection must not stop the script between the two commands, because
+  Salt may reach the host through this very gateway.
 - **REQ-W-6** `test=true` reports whether registration or a settings change would happen and
   does nothing.
 - **REQ-W-7** The service `netbird` is enabled and running.
+- **REQ-W-8** A host whose client belongs to another panel is an error, never a re-registration.
+  A fresh package points to the cloud service of NetBird and counts as not registered.
+- **REQ-W-9** Exit code 0 of `netbird up` proves nothing. Success is: the client reports
+  `Connected`, the stored settings are the wanted ones, the identity is the same. Otherwise the
+  state fails and says in which condition the gateway is left. Every command has a time limit,
+  because `netbird up` can wait forever.
 
 ```yaml
 netbird:
@@ -462,7 +475,8 @@ netbird:
 ### 8.3 Adoption of an existing gateway
 
 On a host that is already registered with the same panel and settings, the first run must
-report no changes except possibly the package hold.
+report no changes except possibly the package hold and the file that keeps `ip_forward` after a
+reboot.
 
 ## 9. What the hosts need (documented, not managed here)
 

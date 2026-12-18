@@ -158,9 +158,14 @@ Salt `stateful` behaviour to rely on (checked in Salt 3006.31, `salt/states/cmd.
 
 ## 3. `server.sls`
 
-`file.managed` for the three files from templates that reproduce the snapshot (REQ-G-8);
-`cmd.run` `docker compose up -d` with `onchanges` on the files plus an `unless`-style check
-for "all services running"; then a wait loop on `/api/instance`.
+- `test.fail_without_changes` with `unless: docker compose version` (REQ-S-7).
+- `file.managed` for the three files from templates that reproduce the files of upstream
+  `getting-started.sh` (REQ-G-8), comments included. The templates read the secrets from pillar
+  themselves, so the rendered state does not hold them.
+- `docker compose up -d` with `onchanges` on the Compose file and `dashboard.env` (Compose sees
+  a change in either); `up -d --force-recreate --no-deps netbird-server` with `onchanges` on
+  `config.yaml`; `up -d` with `unless` "all three services run" for a stopped container.
+- `http.wait_for_successful_query` on `/api/instance`, only after one of these commands ran.
 
 Pinning: `netbirdio/netbird-server` has version tags (0.85.1, 0.85.2). `netbirdio/dashboard` is
 versioned separately (`v2.102.1`) and upstream publishes no table of matching versions. Rule:
@@ -172,15 +177,31 @@ a real change (REQ-S-3).
 
 ## 4. `gateway.sls` and `netbird_gateway.py`
 
-Native states: `pkgrepo.managed`, `pkg.installed` (version, hold), `sysctl.present`,
-`service.running`.
+Native states: `file.managed` for the key and the source list of apt, `pkg.installed` (version,
+hold), `sysctl.present`, `service.running`. The key of the package repository is a file of the
+formula (fingerprint EFE3 7DF0 47DF 7CCD F1FC 54FA 83F7 9AD0 2977 8355), byte for byte what the
+installation guide of NetBird produces, so nothing is downloaded and trusted during an apply.
 
-`netbird_gateway.py plan|apply --management-url ... --setup-key-file ... --wireguard-port ...
---disable-dns --disable-client-routes`: reads `/var/lib/netbird/default.json` and
-`netbird status --json` (verify the flag, V-3), decides between "nothing", "register" and
-"change settings", prints the stateful line. Never prints the key. Check whether
-`netbird up --setup-key-file` exists in 0.85 (V-3); if not, pass the key through the
-`NB_SETUP_KEY` environment variable, not the command line.
+`netbird_gateway.py plan|apply|registered --management-url ... --wireguard-port ...
+[--disable-dns] [--disable-client-routes] --setup-key-file ...` reads
+`/var/lib/netbird/default.json` and `netbird status --json` and decides:
+
+| `daemonStatus` | URL in the configuration | Action |
+|---|---|---|
+| `NeedsLogin`, `LoginFailed`, `SessionExpired` | wanted, or the cloud default | register: `up` with the key file and all flags |
+| `Connected` | wanted, settings equal | nothing |
+| `Connected` | wanted, settings differ | `down`, then `up` with all flags |
+| `Idle` (somebody ran `down`) | wanted | `up` with all flags |
+| any other combination | another | error (REQ-W-8) |
+| `Connecting`, no answer | any | wait up to a minute, then error |
+
+`SessionExpired` is also what a client reports after its peer was deleted in the panel.
+
+The setup key file is a `file.managed` state with `unless: netbird_gateway.py registered`, which
+succeeds whenever no registration is needed. So the key is on the host only for the moment of a
+registration, and it is not in the rendered state.
+
+Observed with the real client and server 0.85.1 in containers, see ACCEPTANCE V-3.
 
 ## 5. `user_sync.sls`
 

@@ -12,8 +12,32 @@
 } %}
 
 netbird:
-  server:
+  server:                            # netbird.server; `dir` is needed on the panel host always
+    domain: netbird.example.org
     dir: /root/netbird
+    compose_project: netbird         # part of the volume names: do not change it later
+    letsencrypt_email: admin@example.org
+    images:                          # always a fixed version, `latest` is refused
+      server: netbirdio/netbird-server:0.85.1
+      dashboard: netbirdio/dashboard:v2.102.1
+      traefik: traefik:v3.7.18
+    stun_port: 3478
+    docker_subnet: 172.30.0.0/24
+    traefik_ip: 172.30.0.10
+    log_level: info
+    secrets:                         # with another store_encryption_key the database is unreadable
+      auth_secret: <from the secret store>
+      session_cookie_encryption_key: <from the secret store>
+      store_encryption_key: <from the secret store>
+
+  gateway:                           # netbird.gateway, on the gateways
+    management_url: https://netbird.example.org
+    version: 0.85.1
+    setup_key: <from the secret store>
+    wireguard_port: 51820
+    disable_dns: true                # the host keeps its own resolver
+    disable_client_routes: true      # a gateway serves routes, it does not consume them
+    ipv6_forwarding: false
 
   user_sync:                         # netbird.user_sync, on the host of the panel
     enabled: true
