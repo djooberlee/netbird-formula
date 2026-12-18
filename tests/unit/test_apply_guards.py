@@ -179,6 +179,27 @@ def test_req_p_20_strange_answer(run, applied, desired, answer, path):
     refused(run("apply", desired), applied)
 
 
+def test_req_p_20_network_without_resources(run, applied, desired):
+    applied.add_network("by-hand")
+    result = run("apply", desired)
+    assert result.code == 0 and result.changed is False
+    assert "by-hand" in applied.names("networks")
+
+
+def test_req_p_20_null_for_a_network_with_resources(run, applied, desired):
+    desired["groups"]["new"] = {}
+    applied.fail("GET", "/resources$", status=200, body="null")
+    refused(run("apply", desired), applied)
+
+
+@pytest.mark.parametrize("path", [
+    "/api/groups$", "/api/peers$", "/api/networks$", "/api/policies$", "/api/accounts$", "/routers$"])
+def test_req_p_20_null_elsewhere(run, applied, desired, path):
+    desired["groups"]["new"] = {}
+    applied.fail("GET", path, status=200, body="null")
+    refused(run("apply", desired), applied)
+
+
 @pytest.mark.parametrize("body", [
     "[]", "{}", '[{"id":"a"}]', '[{"id":"a","settings":[]}]',
     '[{"id":"a","settings":{}},{"id":"b","settings":{}}]'])

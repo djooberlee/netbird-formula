@@ -223,7 +223,9 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
 ### 6.4 Safety limits
 
 - **REQ-P-20** If the panel does not answer, answers with an error status, or returns a body
-  that is not the expected JSON type, nothing is changed and the exit code is 1.
+  that is not the expected JSON type, nothing is changed and the exit code is 1. One
+  exception: the panel answers `null` to the request for the resources of a network without
+  resources. This means an empty list, but only if the network itself lists no resources too.
 - **REQ-P-21** All `GET` requests needed for the plan are done before the first change. A
   failure while reading means zero changes.
 - **REQ-P-22** Mass delete guard. If the plan deletes more than `limits:max_delete` objects

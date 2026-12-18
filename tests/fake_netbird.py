@@ -196,6 +196,9 @@ class FakeNetbird:
                 "peers": [self.peers[p] for p in g["peers"]] or None,
                 "resources": g["resources"] or None}
 
+    def show_network(self, n):
+        return dict(n, resources=[r["id"] for r in self.resources.values() if r["net"] == n["id"]] or None)
+
     def show_resource(self, r):
         out = {k: v for k, v in r.items() if k != "net"}
         out["type"] = "host"
@@ -298,7 +301,7 @@ class FakeNetbird:
 
     def do_networks(self, method, rest, body):
         if method == "GET":
-            return list(self.networks.values())
+            return [self.show_network(n) for n in self.networks.values()]
         if method == "POST":
             return self.networks[self.add_network(body["name"], body.get("description", ""))]
         network = self.networks.get(rest[0])
@@ -318,7 +321,7 @@ class FakeNetbird:
         if nid not in self.networks:
             raise Reject(404, "network not found")
         if method == "GET":
-            return [self.show_resource(r) for r in self.resources.values() if r["net"] == nid]
+            return [self.show_resource(r) for r in self.resources.values() if r["net"] == nid] or None
         if method == "DELETE":
             self.drop_resource(rest[0])
             return {}

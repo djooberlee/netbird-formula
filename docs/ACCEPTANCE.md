@@ -189,7 +189,7 @@ with an empty line is not done.
 - REQ-P-17: `test_req_p_17_router_not_in_pillar`
 - REQ-P-18: `test_req_p_18_ambiguous_name`, `test_req_p_18_ambiguous_peer_and_absent`
 - REQ-P-19: `test_req_p_19_unmanaged_resource_in_a_removed_network`
-- REQ-P-20: `test_req_p_20_strange_answer`, `test_req_p_20_strange_account`, `test_req_p_20_timeout`, `test_req_p_20_nobody_listens`
+- REQ-P-20: `test_req_p_20_network_without_resources`, `test_req_p_20_null_for_a_network_with_resources`, `test_req_p_20_null_elsewhere`, `test_req_p_20_strange_answer`, `test_req_p_20_strange_account`, `test_req_p_20_timeout`, `test_req_p_20_nobody_listens`
 - REQ-P-21: `test_req_p_21_failed_read_changes_nothing`
 - REQ-P-22: `test_req_p_22_absolute_limit`, `test_req_p_22_at_the_limit_is_allowed`, `test_req_p_22_percent`, `test_req_p_22_two_of_eleven_is_allowed`, `test_req_p_22_exactly_at_the_percentage_is_allowed`, `test_req_p_22_percent_is_ignored_for_ten_objects`, `test_req_p_22_percent_min_objects_from_pillar`, `test_req_p_22_one_policy_of_three`, `test_req_p_22_absolute_limit_for_few_objects`, `test_req_p_22_types_are_counted_separately`, `test_req_p_22_network_counts_with_its_content`, `test_req_p_22_absent_network_counts_with_its_content`, `test_req_p_22_rejects_percent_min_objects`
 - REQ-P-23: `test_req_p_23_zero_networks`, `test_req_p_23_empty_panel_is_fine`

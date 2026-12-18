@@ -416,9 +416,11 @@ class Api:
     def get(self, path):
         return self.request("GET", path)
 
-    def get_list(self, path):
+    def get_list(self, path, null_is_empty=False):
         """A list of objects, each with an id (REQ-P-20)."""
         answer = self.get(path)
+        if answer is None and null_is_empty:
+            return []
         if not isinstance(answer, list):
             raise ApiError("GET %s: the answer is not a list" % path)
         for item in answer:
@@ -439,8 +441,11 @@ def read_panel(api):
            "networks": api.get_list("/networks"), "policies": api.get_list("/policies"),
            "resources": {}, "routers": {}}
     for network in raw["networks"]:
-        for kind in ("resources", "routers"):
-            raw[kind][network["id"]] = api.get_list("/networks/%s/%s" % (quote(network["id"]), kind))
+        path = "/networks/%s/" % quote(network["id"])
+        # The panel sends null for a network without resources. Believed only if the network agrees.
+        raw["resources"][network["id"]] = api.get_list(
+            path + "resources", null_is_empty=not field(network, "resources", list, []))
+        raw["routers"][network["id"]] = api.get_list(path + "routers")
     accounts = api.get_list("/accounts")
     if len(accounts) != 1:
         raise ApiError("GET /accounts: expected one account, got %d" % len(accounts))
