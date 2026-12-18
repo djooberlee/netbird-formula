@@ -132,7 +132,7 @@ One step at a time, `test=true` before every apply. Order matters.
 | A-3 | `state.apply netbird.server` | containers up, same volumes, dashboard opens, existing peers connected, login through Authentik works |
 | A-4 | `state.apply netbird.server` again | zero changes |
 | A-5 | `state.apply netbird.gateway test=true`, then apply, on the gateway | no re-registration, peer keeps its NetBird IP, other services of the host untouched |
-| A-6 | `state.apply netbird.panel test=true` with a small pillar (one network, twelve resources: A-11 needs more than `percent_min_objects` after A-10) | plan lists exactly these creates |
+| A-6 | install the files as in DESIGN §2.4, then `state.apply netbird.panel test=true` with a small pillar (one network, twelve resources: A-11 needs more than `percent_min_objects` after A-10) | plan lists exactly these creates |
 | A-7 | apply A-6, then again | objects exist with the marker; second run zero changes |
 | A-8 | change one resource by hand in the dashboard, run again | it is put back; nothing else changes |
 | A-9 | create an unmanaged object by hand, run again | it is left alone |
@@ -156,7 +156,7 @@ with an empty line is not done.
 - REQ-G-1: `test_req_p_6_and_g_1_second_run`
 - REQ-G-2:
 - REQ-G-3:
-- REQ-G-4:
+- REQ-G-4: `test_req_g_4_modes`, `test_req_g_4_token_is_not_in_the_rendered_state`
 - REQ-G-5:
 - REQ-G-6:
 - REQ-G-7:
@@ -172,10 +172,11 @@ with an empty line is not done.
 - REQ-P-1: `test_req_p_1_plan_only_reads`
 - REQ-P-2: `test_req_p_2_one_json_object_with_all_keys`, `test_req_p_2_list_is_on_stderr_and_cut`, `test_req_p_2_wrong_arguments`
 - REQ-P-3: `test_req_p_3_first_change_fails`, `test_req_p_3_exception_is_not_a_traceback`
-- REQ-P-4: `test_req_p_4_plan_equals_apply`, `test_req_p_4_one_field_gives_one_update`
+- REQ-P-4: `test_req_p_4_desired_state_from_stdin`, `test_req_p_4_plan_equals_apply`, `test_req_p_4_one_field_gives_one_update`, `test_req_p_4_both_commands_get_the_same_desired_state`
 - REQ-P-5: `test_req_p_5_redirect_does_not_take_the_token_along`, `test_req_p_5_token_is_never_printed`, `test_req_p_5_token_cut_by_the_length_limit`, `test_req_p_5_bad_token_file`, `test_req_p_5_unreadable_token_file`
 - REQ-P-6: `test_req_p_6_and_g_1_second_run`
-- REQ-P-7:
+- REQ-P-7: `test_req_p_7_first_test_run`, `test_req_p_7_commands_run_in_a_shell`
+- REQ-P-8: `test_req_p_8_missing_key`
 - REQ-P-10: `test_req_p_10_marker`, `test_req_p_10_marker_counts_only_at_the_end`
 - REQ-P-11: `test_req_p_11_managed_is_deleted_unmanaged_is_not`
 - REQ-P-12: `test_req_p_12_unmanaged_twin`, `test_req_p_12_resource_in_another_network`
@@ -202,9 +203,9 @@ with an empty line is not done.
 - REQ-P-34: `test_req_p_34_existing_policy_with_two_rules`, `test_req_p_34_adopt_without_rules`, `test_req_p_34_rejects_rule`, `test_req_p_34_rejects_missing_rule_key`, `test_req_p_34_exactly_one_rule`
 - REQ-P-35: `test_req_p_35_foreign_fields_give_no_update`, `test_req_p_35_group_keeps_resources_and_peers`, `test_req_p_35_policy_keeps_checks_and_rule_id`, `test_req_p_35_rule_with_a_resource_as_destination`, `test_req_p_35_settings_keep_the_rest`
 - REQ-P-36: `test_req_p_36_rejects_settings`, `test_req_p_36_accepts_settings`
-- REQ-P-40:
-- REQ-P-41: `test_req_p_41_rejects_names`, `test_req_p_41_rejects_names_of_other_types`, `test_req_p_41_accepts_255_characters`
-- REQ-P-42:
+- REQ-P-40: `test_req_p_40_map_to_resources`, `test_req_p_40_names_that_share_an_address`, `test_req_p_40_order_of_the_map_does_not_matter`
+- REQ-P-41: `test_req_p_41_rejects_names`, `test_req_p_41_rejects_names_of_other_types`, `test_req_p_41_accepts_255_characters`, `test_req_p_41_macro_trims_names`
+- REQ-P-42: `test_req_p_42_rendering_is_stable`
 - REQ-U-1:
 - REQ-U-2:
 - REQ-U-3:

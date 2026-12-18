@@ -11,12 +11,13 @@ netbird-formula/
   pillar.example            full example, test instance values replaced by placeholders
   netbird/                  the Salt state tree, linked into a Salt repo as salt/netbird
     init.sls                includes nothing by default; documents the four states
-    map.jinja               defaults merged with pillar
+    map.jinja               pillar access and the check for required keys
     server.sls
     panel.sls
     user_sync.sls
     gateway.sls
-    macros.jinja            resources_from_map() for pillars (REQ-P-40)
+    macros.jinja            resources_from_map() for pillars (REQ-P-40). Salt looks for the
+                            imports of a pillar file only in the pillar tree: link it there
     files/
       docker-compose.yml.jinja
       config.yaml.jinja
@@ -119,13 +120,14 @@ client (V-3). The other questions are answered in ACCEPTANCE §1.
 
 ```
 netbird_panel_dir            file.directory  <dir>/panel  700
-netbird_panel_token          file.managed    <dir>/panel/token         600, contents from pillar, show_changes: False
+netbird_panel_token          file.managed    <dir>/panel/token         600, contents_pillar, show_changes: False
 netbird_panel_script         file.managed    <dir>/panel/netbird_apply.py  700, source salt://netbird/files/netbird_apply.py
 netbird_panel_desired        file.managed    <dir>/panel/desired.json  600, contents: pillar | json(sort_keys, indent) , show_changes: True
 netbird_panel_apply          cmd.run
-    name:  python3 <dir>/panel/netbird_apply.py apply --desired ... --token-file ... --url ...
+    name:  python3 <dir>/panel/netbird_apply.py apply --desired - --token-file ... --url ...
+    stdin: the same text as desired.json
     stateful:
-      - test_name: <guard> python3 <dir>/panel/netbird_apply.py plan --desired <rendered-or-existing> ...
+      - test_name: <guard> python3 <dir>/panel/netbird_apply.py plan --desired - ...
     require: the three files
 ```
 
@@ -135,10 +137,13 @@ Two traps of `test=true` (REQ-P-7):
    shell guard in `test_name`: if the script is missing print the stateful line
    `{"changed": true, "comment": "netbird_apply.py will be installed, then the panel is compared"}`.
 2. Later runs: in test mode `file.managed` does not write the new `desired.json`, so `plan`
-   would compare the *old* desired state. Options: (a) accept and say so in the comment;
-   (b) render the candidate to a second path with a state that also runs in test mode.
-   Start with (a), and show the `desired.json` diff (`show_changes: True`), which already tells
-   the operator what will be different.
+   would compare the *old* desired state and hide the deletes that are about to happen.
+   Therefore the desired state goes through stdin (a command line has a size limit, stdin has
+   not). The file on the host is for the diff in the state output and for runs by hand.
+   A new token or a new script is used only after an apply; `plan` runs with the old ones.
+
+To see the plan before the very first change, install only the files and run the test again:
+`state.apply netbird.panel exclude='[{"id": "netbird_panel_apply"}]'`.
 
 Salt `stateful` behaviour to rely on (checked in Salt 3006.31, `salt/states/cmd.py`, V-1):
 
@@ -186,8 +191,8 @@ the timer.
 - `pytest`, no network: HTTP goes to `tests/fake_netbird.py`, an in-memory implementation of
   the endpoints in §2.2 that also records every request (to assert "only GET").
 - Run locally with the system Python and also under 3.8:
-  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest && pytest -q"`.
-- `.sls` rendering tests: render each state with example pillar (see how
-  `salt-k0s-formula/tests/unit/test_*_sls.py` does it) and assert on the produced states.
+  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest jinja2 pyyaml && pytest -q"`.
+- `.sls` rendering tests (`tests/render.py`): render each state and `pillar.example` with plain
+  Jinja and stand-ins for the filters of Salt, and assert on the produced states.
 - Integration checks on a test instance are listed in ACCEPTANCE.md.
 

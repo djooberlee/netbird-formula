@@ -147,7 +147,8 @@ first and test-first.
 1. Salt renders `netbird:panel` from pillar into `<dir>/panel/desired.json` (mode 600).
 2. Salt puts the script `netbird_apply.py` next to it.
 3. A `cmd.run` state with `stateful` runs `netbird_apply.py apply`; its `test_name` runs
-   `netbird_apply.py plan`. The script compares the desired state with the panel and makes
+   `netbird_apply.py plan`. Both get the desired state on stdin, so that `test=true` shows the
+   plan of the new pillar although the file is not written yet. The script compares the desired state with the panel and makes
    the panel match.
 
 ### 6.2 Script interface (contract)
@@ -156,6 +157,8 @@ first and test-first.
 netbird_apply.py plan  --desired FILE --token-file FILE [--url URL]
 netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
 ```
+
+`--desired -` reads the desired state from stdin.
 
 - **REQ-P-1** `plan` never sends a request other than `GET`.
 - **REQ-P-2** Stdout holds exactly one JSON object for Salt `stateful` and nothing else:
@@ -174,6 +177,9 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   `GET` requests.
 - **REQ-P-7** The script works when its files are absent in `test=true` on the very first run:
   the state reports "will be installed" instead of failing (handled in the `.sls`, see DESIGN).
+  Later `test=true` runs show the plan of the new pillar, refusals included.
+- **REQ-P-8** `netbird.panel` fails while rendering, before any file is written, when
+  `netbird:server:dir`, `netbird:panel:url` or `netbird:panel:token` is missing.
 
 ### 6.3 Ownership: what the script may touch
 
@@ -364,10 +370,11 @@ resource, router or rule shown above are required.
   step with the pillar.
   The formula ships an example (`pillar.example`) and a reusable Jinja macro that turns a
   `name: ip` map into resources: unique by address, name is the server name, sorted, so the
-  rendered file is stable between runs.
+  rendered file is stable between runs. When several names share one address, the first in
+  alphabetical order is the name and the others are listed in the description.
 - **REQ-P-41** The panel does not limit the names of networks and resources, not even to
   non-empty ones, so the validator sets the rule for all names: 1 to 255 characters, printable,
-  no space at the beginning or the end. The macro produces only such names.
+  no space at the beginning or the end. The macro trims names; the validator reports the rest.
 - **REQ-P-42** Rendering the same pillar twice gives a byte-identical `desired.json` (sorted
   keys, no timestamps), otherwise `file.managed` would report a change on every run.
 

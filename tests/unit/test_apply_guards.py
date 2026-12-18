@@ -1,4 +1,6 @@
 """Safety limits, failures and the contract with Salt."""
+import io
+import json
 import os
 import time
 
@@ -295,6 +297,26 @@ def test_req_p_5_unreadable_token_file(run, fake, desired, tmp_path):
     (tmp_path / "token").write_text(TOKEN)
     (tmp_path / "token").chmod(0)
     refused(run("apply", desired, token=None), fake)
+
+
+class Stdin:
+    def __init__(self, data):
+        self.buffer = io.BytesIO(data)
+
+
+def test_req_p_4_desired_state_from_stdin(fake, desired, tmp_path, capsys, monkeypatch):
+    (tmp_path / "token").write_text(TOKEN)
+    desired["networks"]["net"]["description"] = "Сервери"
+    arguments = ["--desired", "-", "--token-file", str(tmp_path / "token"), "--url", fake.url]
+    data = json.dumps(desired, ensure_ascii=False).encode("utf-8")
+    monkeypatch.setattr("sys.stdin", Stdin(data))
+    assert na.main(["apply"] + arguments) == 0
+    assert fake.by_name("networks", "net")["description"].startswith("Сервери")
+    for broken in (b"", b"{", b"\xff"):
+        monkeypatch.setattr("sys.stdin", Stdin(broken))
+        capsys.readouterr()
+        assert na.main(["plan"] + arguments) == 1
+        assert "stdin is not valid JSON" in capsys.readouterr().out
 
 
 def test_desired_file_missing(fake, tmp_path, capsys):

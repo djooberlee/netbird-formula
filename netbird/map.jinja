@@ -1,0 +1,7 @@
+{#- Stop rendering with a clear message when a required pillar key is missing or empty. -#}
+{#- Prints nothing, so that a secret cannot get into the rendered state. -#}
+{%- macro require(path) -%}
+{%- if not salt['pillar.get'](path) -%}
+{{ raise('netbird-formula: pillar key ' ~ path ~ ' is missing or empty') }}
+{%- endif -%}
+{%- endmacro -%}

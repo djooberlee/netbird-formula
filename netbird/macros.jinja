@@ -1,0 +1,28 @@
+{#-
+Macros for pillar files. Salt looks for the imports of a pillar file only in the pillar tree,
+so link this file there, for example as pillar/netbird/macros.jinja.
+
+resources_from_map(servers, groups): the map `name: address` as a list for `resources:`.
+An address becomes one resource. If several names share it, the first in alphabetical order is
+the name and the others go into the description (REQ-P-40).
+
+  {% from 'netbird/macros.jinja' import resources_from_map %}
+  resources: {{ resources_from_map(servers, ['res-servers']) }}
+-#}
+{%- macro resources_from_map(servers, groups) -%}
+{%- set names = {} -%}
+{%- for name, address in servers | dictsort(true) -%}
+  {%- set key = address | string | trim -%}
+  {%- set key = key[:-3] if key.endswith('/32') else key -%}
+  {%- do names.setdefault(key, []).append(name | string | trim) -%}
+{%- endfor -%}
+{%- set resources = [] -%}
+{%- for address, shared in names.items() -%}
+  {%- set resource = {'name': shared[0], 'address': address, 'groups': groups} -%}
+  {%- if shared | length > 1 -%}
+    {%- do resource.update({'description': 'Also: ' ~ shared[1:] | join(', ')}) -%}
+  {%- endif -%}
+  {%- do resources.append(resource) -%}
+{%- endfor -%}
+{{ resources | json }}
+{%- endmacro -%}

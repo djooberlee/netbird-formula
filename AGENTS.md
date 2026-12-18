@@ -16,7 +16,7 @@ panel objects through the REST API, and blocking of users removed in the identit
   names it; the mapping is kept in `docs/ACCEPTANCE.md`.
 - Scripts use the Python standard library only and must run on Python 3.8. Run the tests with
   your Python and with
-  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest && pytest -q"`.
+  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest jinja2 pyyaml && pytest -q"`.
 - Tests never touch a real panel: HTTP goes to the fakes in `tests/`.
 - Do not add features that the specification does not ask for.
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`,

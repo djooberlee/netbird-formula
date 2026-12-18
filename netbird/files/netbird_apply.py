@@ -990,7 +990,7 @@ class Run:
     def execute(self, argv):
         parser = Parser(description="Make the objects of a NetBird panel match a desired state.")
         parser.add_argument("mode", choices=("plan", "apply"))
-        parser.add_argument("--desired", required=True, metavar="FILE")
+        parser.add_argument("--desired", required=True, metavar="FILE", help="- means stdin")
         parser.add_argument("--token-file", required=True, metavar="FILE")
         parser.add_argument("--url", required=True, help="for example https://netbird.example.org")
         args = parser.parse_args(argv)
@@ -998,13 +998,18 @@ class Run:
             raise Refused(["--url must start with https:// or http://"])
 
         self.token = read_token(args.token_file)
+        source = "stdin" if args.desired == "-" else args.desired
         try:
-            with open(args.desired, encoding="utf-8") as handle:
-                data = json.load(handle)
+            if args.desired == "-":
+                raw = sys.stdin.buffer.read()
+            else:
+                with open(args.desired, "rb") as handle:
+                    raw = handle.read()
+            data = json.loads(raw.decode("utf-8"))
         except OSError as err:
-            raise Refused(["cannot read %s: %s" % (args.desired, err.strerror)])
+            raise Refused(["cannot read %s: %s" % (source, err.strerror)])
         except ValueError as err:
-            raise Refused(["%s is not valid JSON: %s" % (args.desired, err)])
+            raise Refused(["%s is not valid JSON: %s" % (source, err)])
         desired, errors = validate(data)
         if errors:
             raise Refused(errors)

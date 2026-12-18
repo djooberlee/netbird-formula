@@ -1,0 +1,78 @@
+{#- Example for one installation. Only the sections of the states applied to a host are needed
+    there. The macro must be reachable in the pillar tree, see the head of macros.jinja. #}
+{%- from 'netbird/macros.jinja' import resources_from_map %}
+
+{#- Usually this map comes from other pillar files, for example:
+    {% import_yaml 'servers.sls' as servers %} #}
+{%- set servers = {
+  'gitlab1.example.org': '198.51.100.74',
+  'app1.example.org': '198.51.100.75',
+  'app2.example.org': '198.51.100.76',
+  'www.example.org': '198.51.100.75',
+} %}
+
+netbird:
+  server:
+    dir: /root/netbird
+
+  panel:                             # netbird.panel
+    url: https://netbird.example.org
+    token: <from the secret store>   # access token of a service user with the role admin
+    managed_marker: Managed by Salt  # at the end of every description; do not change it later
+    limits:
+      max_delete: 25
+      max_delete_percent: 20
+      percent_min_objects: 10        # the percentage is checked only above this number of objects
+      allow_mass_delete: false       # true only for one run, when a big delete is intended
+      token_warn_days: 30
+    keep_out:                        # never routed into the tunnel
+      - 192.0.2.10                   # panel
+      - 192.0.2.20                   # gateway
+      - 192.0.2.30                   # identity provider
+    settings:                        # only the keys listed here are managed
+      peer_login_expiration_enabled: true
+      peer_login_expiration: 86400
+      extra:
+        user_approval_required: true
+    external_groups: []              # must exist already, for example from the identity provider
+    groups:                          # never deleted unless listed in `absent`
+      gw-test: {}                    # attached to the gateways by their setup key
+      vpn-users: {}
+      res-servers: {}
+    networks:
+      servers:
+        description: Servers from Salt pillar
+        routers:                     # the whole truth: a router not listed here is deleted
+          - peer_groups: [gw-test]
+            metric: 9999
+            masquerade: true
+            enabled: true
+        resources: {{ resources_from_map(servers, ['res-servers']) }}
+      sites:
+        description: Sites and networks listed by hand
+        routers:
+          - peer_groups: [gw-test]
+        resources:
+          - name: all-example-net
+            address: '*.example.net'
+            groups: [res-servers]
+          - name: office
+            address: 203.0.113.0/24
+            groups: [res-servers]
+    policies:
+      vpn-users-to-servers:
+        enabled: true
+        rules:                       # exactly one rule
+          - name: all
+            action: accept
+            bidirectional: false
+            protocol: all
+            sources: [vpn-users]
+            destinations: [res-servers]
+      Default:                       # built in, lets everyone reach everything
+        adopt: true
+        enabled: false
+    absent:                          # deleted by name, also when not created by the formula
+      networks: [old-network]
+      policies: [old-policy]
+      groups: [old-group]
