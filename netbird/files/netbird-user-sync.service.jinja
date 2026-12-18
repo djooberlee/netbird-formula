@@ -1,0 +1,12 @@
+{%- set dir = (salt['pillar.get']('netbird:server:dir') ~ '/user_sync') | replace('%', '%%') -%}
+# Managed by Salt
+[Unit]
+Description=Block NetBird users who lost access in Authentik
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile={{ dir }}/env
+ExecStart=/usr/bin/python3 "{{ dir }}/netbird_user_sync.py" --apply
+TimeoutStartSec=2min

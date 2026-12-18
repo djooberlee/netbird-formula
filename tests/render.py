@@ -37,7 +37,7 @@ def pillar_example():
                           _environment().get_template("pillar.example").render())
 
 
-def sls_text(name, pillar):
+def _with_pillar(template, pillar):
     def pillar_get(key, default=None):
         value = pillar
         for part in key.split(":"):
@@ -46,8 +46,16 @@ def sls_text(name, pillar):
             value = value[part]
         return value
 
-    return _environment().get_template("netbird/%s.sls" % name).render(
-        salt={"pillar.get": pillar_get})
+    return _environment().get_template(template).render(salt={"pillar.get": pillar_get})
+
+
+def sls_text(name, pillar):
+    return _with_pillar("netbird/%s.sls" % name, pillar)
+
+
+def managed_file(name, pillar):
+    """A template that file.managed renders on the host."""
+    return _with_pillar("netbird/files/" + name, pillar)
 
 
 def sls(name, pillar):

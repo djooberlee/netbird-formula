@@ -104,7 +104,8 @@ Cases:
 active and allowed (kept), deactivated, not in an allowed group, not found, two accounts with
 one email of which one is active, owner, local user, service user, user without email, limit
 exceeded, Authentik down, Authentik returns an empty list, paging of Authentik, dry run
-changes nothing, second run after apply does nothing.
+changes nothing, second run after apply does nothing, nobody in an allowed group, an answer
+without groups, a user that cannot be blocked, missing settings, tokens not in the output.
 
 ### 2.3 `netbird_gateway.py` (REQ-W-2, 3, 5, 6)
 
@@ -206,16 +207,19 @@ with an empty line is not done.
 - REQ-P-40: `test_req_p_40_map_to_resources`, `test_req_p_40_names_that_share_an_address`, `test_req_p_40_order_of_the_map_does_not_matter`
 - REQ-P-41: `test_req_p_41_rejects_names`, `test_req_p_41_rejects_names_of_other_types`, `test_req_p_41_accepts_255_characters`, `test_req_p_41_macro_trims_names`
 - REQ-P-42: `test_req_p_42_rendering_is_stable`
-- REQ-U-1:
-- REQ-U-2:
-- REQ-U-3:
-- REQ-U-4:
-- REQ-U-5:
-- REQ-U-6:
-- REQ-U-7:
-- REQ-U-8:
-- REQ-U-9:
-- REQ-U-10:
+- REQ-U-1: `test_req_u_1_who_is_blocked`, `test_req_u_1_email_case_and_spaces`, `test_req_u_1_request_keeps_role_and_groups`
+- REQ-U-2: `test_req_u_2_skipped_users`
+- REQ-U-3: `test_req_u_3_never_unblocks`
+- REQ-U-4: `test_req_u_4_strange_authentik`, `test_req_u_4_second_page_fails`, `test_req_u_4_no_active_users`, `test_req_u_4_active_flag_must_be_a_boolean`, `test_req_u_4_nobody_in_an_allowed_group`, `test_req_u_4_authentik_is_away`, `test_req_u_4_strange_netbird`
+- REQ-U-5: `test_req_u_5_limit`
+- REQ-U-6: `test_req_u_6_dry_run`, `test_req_u_6_wrong_argument_is_an_error`
+- REQ-U-7: `test_req_u_7_two_accounts_with_one_email`
+- REQ-U-8: `test_req_u_8_echoed_tokens_are_hidden`, `test_req_u_8_redirect_is_not_followed`, `test_req_u_8_files_with_tokens`, `test_req_u_8_strange_values_survive`
+- REQ-U-9: `test_req_u_9_units`, `test_req_u_9_timer_runs_and_restarts_on_change`
+- REQ-U-10: `test_req_u_10_nothing_starts_the_service_itself`
+- REQ-U-11: `test_req_u_11_one_failure_does_not_protect_the_others`
+- REQ-U-12: `test_req_u_12_disabled`
+- REQ-U-13: `test_req_u_13_missing_setting`, `test_req_u_13_bad_setting`, `test_req_u_13_missing_key`
 - REQ-W-1:
 - REQ-W-2:
 - REQ-W-3:

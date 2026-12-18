@@ -10,6 +10,7 @@ import json
 import re
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN = "nbp_fakeTokenForTests0123456789abcdefghij"
@@ -43,6 +44,16 @@ DEFAULT_SETTINGS = {
 READ_ONLY_SETTINGS = ("embedded_idp_enabled", "local_auth_disabled")
 
 
+class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+    block_on_close = False
+
+    def server_bind(self):  # without the slow reverse DNS lookup of HTTPServer
+        self.socket.bind(self.server_address)
+        self.server_address = self.socket.getsockname()
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
 class Reject(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -65,8 +76,8 @@ class FakeNetbird:
         self.groups, self.peers, self.networks = {}, {}, {}
         self.resources, self.routers, self.policies = {}, {}, {}
         self.settings = copy.deepcopy(DEFAULT_SETTINGS)
-        self.users = [{"id": "svc|1", "name": "salt", "is_current": True, "is_service_user": True},
-                      {"id": "u2", "name": "someone", "is_current": False}]
+        self.users = [{"id": "svc|1", "name": "salt", "is_current": True, "is_service_user": True,
+                       "role": "admin", "email": "", "auto_groups": [], "is_blocked": False}]
         self.tokens = [{"id": "t1", "name": "salt", "expiration_date": "2099-01-01T00:00:00Z",
                         "last_used": "2026-01-01T00:00:00.123456789Z"}]
         self.add_group("All")
@@ -87,6 +98,14 @@ class FakeNetbird:
         pid = self.new_id("p")
         self.peers[pid] = {"id": pid, "name": name}
         return pid
+
+    def add_user(self, uid, email, **fields):
+        user = {"id": uid, "email": email, "name": uid, "role": "user", "auto_groups": ["g1"],
+                "is_blocked": False, "is_service_user": False, "is_current": False,
+                "idp_id": "authentik-1", "status": "active"}
+        user.update(fields)
+        self.users.append(user)
+        return user
 
     def add_network(self, name, description=""):
         nid = self.new_id("n")
@@ -211,7 +230,18 @@ class FakeNetbird:
         return list(self.peers.values())
 
     def do_users(self, method, rest, body):
-        assert method == "GET", "users are read only for the formula"
+        if method == "PUT":
+            user = next((u for u in self.users if u["id"] == urllib.parse.unquote(rest[0])), None)
+            if not user:
+                raise Reject(404, "user not found")
+            if body.get("auto_groups") is None or "role" not in body:
+                raise Reject(400, "auto_groups field can't be absent")
+            if user["role"] == "owner" and body["is_blocked"]:
+                raise Reject(403, "unable to block owner user")
+            user.update(role=body["role"], auto_groups=body["auto_groups"],
+                        is_blocked=body["is_blocked"])
+            return user
+        assert method == "GET", "users are only read or blocked by the formula"
         if rest == ["current"]:
             raise Reject(403, "permission denied")
         if rest:
@@ -395,16 +425,7 @@ class FakeNetbird:
 
             do_GET = do_POST = do_PUT = do_DELETE = serve
 
-        class Server(ThreadingHTTPServer):
-            daemon_threads = True
-            block_on_close = False
-
-            def server_bind(self):  # without the slow reverse DNS lookup of HTTPServer
-                self.socket.bind(self.server_address)
-                self.server_address = self.socket.getsockname()
-                self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
-
-        self.server = Server(("127.0.0.1", 0), Handler)
+        self.server = QuietServer(("127.0.0.1", 0), Handler)
         self.url = "http://127.0.0.1:%d" % self.server.server_port
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01},
                          daemon=True).start()

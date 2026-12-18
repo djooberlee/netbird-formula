@@ -9,8 +9,8 @@ Salt formula for a self-hosted [NetBird](https://netbird.io) VPN, everything des
 | `netbird.user_sync` | a timer that blocks NetBird users who were deactivated or lost their group in Authentik |
 | `netbird.gateway` | the NetBird client as a routing peer |
 
-**Status: work in progress.** `netbird.panel` is written and tested against a fake panel
-only, never against a real one. The other three states are not written.
+**Status: work in progress.** `netbird.panel` and `netbird.user_sync` are written and
+tested against fakes only, never against a real panel. The other two states are not written.
 
 - Specification: [docs/SPEC.md](docs/SPEC.md)
 - Design: [docs/DESIGN.md](docs/DESIGN.md)

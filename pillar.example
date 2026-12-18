@@ -15,6 +15,16 @@ netbird:
   server:
     dir: /root/netbird
 
+  user_sync:                         # netbird.user_sync, on the host of the panel
+    enabled: true
+    netbird_url: https://netbird.example.org
+    netbird_token: <from the secret store>
+    authentik_url: https://authentik.example.org
+    authentik_token: <from the secret store>  # of a user that may only view users and groups
+    allowed_groups: [authentik Admins, DevOps, NetBird]
+    max_block: 3                     # more users than this in one run: block nobody and fail
+    interval: 1min
+
   panel:                             # netbird.panel
     url: https://netbird.example.org
     token: <from the secret store>   # access token of a service user with the role admin

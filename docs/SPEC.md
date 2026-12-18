@@ -389,17 +389,25 @@ cuts it at once. The formula installs a script that does this and runs it by a s
 - **REQ-U-2** Owner, local (`idp_id` `local`), service users and already blocked users are
   skipped. A user without an email is skipped and reported.
 - **REQ-U-3** Never unblocks.
-- **REQ-U-4** If Authentik does not answer, or returns no active users, nothing is changed and
-  the exit code is not zero.
+- **REQ-U-4** If Authentik does not answer, answers with something unexpected, returns no active
+  users, or has no active user in any of `allowed_groups`, nothing is changed and the exit code
+  is not zero. The last case means a renamed group or a typing mistake: in a small team
+  `max_block` alone would let everybody be blocked.
 - **REQ-U-5** If more than `max_block` (default 3) users would be blocked in one run, nothing
   is changed and the exit code is not zero.
 - **REQ-U-6** Without `--apply` it only prints what it would do.
 - **REQ-U-7** Several Authentik accounts with one email: access stays if any of them is
   active and in an allowed group.
 - **REQ-U-8** Tokens are read from an environment file (mode 600, root) rendered from pillar.
+  They never appear in output.
 - **REQ-U-9** systemd: a oneshot service and a timer (default every minute). A failed run
   leaves the unit in the `failed` state so that monitoring can see it.
 - **REQ-U-10** `test=true` of the state does not start the service.
+- **REQ-U-11** If blocking one user fails, the others are still blocked; the exit code is not
+  zero. Otherwise one broken user would keep access open for everybody after them.
+- **REQ-U-12** `enabled: false` stops and disables the timer. The files stay.
+- **REQ-U-13** A missing url, token or empty `allowed_groups` is an error: in the state while
+  rendering, in the script before the first request.
 
 ```yaml
 netbird:

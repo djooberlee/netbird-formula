@@ -25,6 +25,7 @@ netbird-formula/
       netbird_apply.py
       netbird_user_sync.py
       netbird_gateway.py
+      netbird-user-sync.env.jinja
       netbird-user-sync.service.jinja
       netbird-user-sync.timer.jinja
   tests/
@@ -183,8 +184,17 @@ Native states: `pkgrepo.managed`, `pkg.installed` (version, hold), `sysctl.prese
 
 ## 5. `user_sync.sls`
 
-`file.managed` for the script, an environment file (600) and two units; `service.enabled` for
-the timer.
+`file.managed` for the script and an environment file (600) in `<dir>/user_sync`, and for two
+units; `systemctl daemon-reload` when a unit changed; `service.running` with `enable` for the
+timer, which is restarted when its file changes.
+
+- The environment file is a template with `source`, so the tokens are not in the rendered state.
+  Templates for `source` must not import other files: `salt-ssh` would not ship them.
+- Values in it are in double quotes with `\`, `"`, `$` and a backquote escaped. systemd and `sh`
+  read that the same way, so the tests read the file with `sh`. `ALLOWED_GROUPS` is a JSON list,
+  because a group name may hold a comma.
+- `OnUnitActiveSec` also counts from a failed run, so the timer goes on after a failure (tried
+  with systemd 259).
 
 ## 6. Tests
 

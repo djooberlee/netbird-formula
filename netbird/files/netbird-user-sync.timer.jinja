@@ -1,0 +1,11 @@
+# Managed by Salt
+[Unit]
+Description=Run the NetBird user sync regularly
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{ salt['pillar.get']('netbird:user_sync:interval', '1min') }}
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
