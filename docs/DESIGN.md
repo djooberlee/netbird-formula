@@ -54,6 +54,13 @@ Pure functions, each unit-tested without HTTP: `validate(desired)`, `normalise_a
 `diff(desired, actual)`, `check_guards(plan, actual, limits)`, `render(plan)`.
 One thin class does HTTP (`Api.get/post/put/delete`), replaced by the fake server in tests.
 
+`desired.json` is the pillar `netbird:panel` without `token` and `url`, plus
+`"schema_version": 1`. A `token` key in it is an error of validation.
+
+Redirects are not followed: the request carries the token and would take it to another host.
+
+The description written to the panel is `<description> | <marker>`, or the marker alone.
+
 ### 2.2 API used (NetBird 0.85.1; schema: `shared/management/http/api/openapi.yml` in netbirdio/netbird at tag v0.85.1)
 
 Header `Authorization: Token <personal access token>`, base `<url>/api`.
@@ -83,6 +90,8 @@ Notes:
 - Resource names are unique per account: a duplicate gives 422 (`InvalidArgument`). A duplicate
   API group gives 409. Networks and policies accept duplicates without an error.
 - A policy silently drops group ids that do not exist. Resolve every name before sending.
+- With several rules in a policy, `GET` leaves out source groups that an earlier rule already
+  named. Such a policy can therefore not be written back safely (REQ-P-34).
 - Send the existing rule `id` when updating a policy. A rule has either `sources` or
   `sourceResource` (same for destinations): when we write one, leave out the other.
 - `DELETE /groups/{id}` is refused with 400 while a resource, policy, router, setup key, user,

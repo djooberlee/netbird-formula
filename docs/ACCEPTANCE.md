@@ -63,12 +63,18 @@ Planning, pure functions (REQ-P-4, 10..18, 26, 30..32, 34, 35):
 - an update of a group keeps its resources, of a policy its posture checks and rule id, of the
   settings every key we do not own (the fake resets what is missing, as the panel does);
 - an existing policy with two rules: error;
+- `adopt: true` without `rules`: the rule stays; without an existing policy: error;
+- a managed network that left the pillar with an unmanaged resource in it: error; through
+  `absent`: deleted;
+- a resource name held by a network listed in `absent`: deleted there, then created;
+- a router with a missing peer protects the other routers of its network from deletion;
 - deletions are ordered policies, resources, routers, networks, groups.
 
 Guards (REQ-P-20..23, 27):
 
 - more deletes than `max_delete`, and more than `max_delete_percent`: refused, exit 1, zero
-  non-GET requests; with `allow_mass_delete` it proceeds;
+  non-GET requests; with `allow_mass_delete` it proceeds; objects deleted together with their
+  network are counted;
 - zero desired networks with managed networks present: refused;
 - panel returns 500, 401, HTML, a JSON list where an object is expected, a timeout: exit 1,
   zero non-GET requests;
@@ -124,7 +130,7 @@ One step at a time, `test=true` before every apply. Order matters.
 | A-3 | `state.apply netbird.server` | containers up, same volumes, dashboard opens, existing peers connected, login through Authentik works |
 | A-4 | `state.apply netbird.server` again | zero changes |
 | A-5 | `state.apply netbird.gateway test=true`, then apply, on the gateway | no re-registration, peer keeps its NetBird IP, other services of the host untouched |
-| A-6 | `state.apply netbird.panel test=true` with a small pillar (one network, three resources) | plan lists exactly these creates |
+| A-6 | `state.apply netbird.panel test=true` with a small pillar (one network, ten resources, so that A-10 stays under `max_delete_percent`) | plan lists exactly these creates |
 | A-7 | apply A-6, then again | objects exist with the marker; second run zero changes |
 | A-8 | change one resource by hand in the dashboard, run again | it is put back; nothing else changes |
 | A-9 | create an unmanaged object by hand, run again | it is left alone |
@@ -144,3 +150,73 @@ answered; A-1 to A-15 passed on a test instance; README and `pillar.example` wri
 
 Fill in while writing tests: one line per requirement, `REQ-id: test names`. A requirement
 with an empty line is not done.
+
+- REQ-G-1: `test_req_p_6_and_g_1_second_run`
+- REQ-G-2:
+- REQ-G-3:
+- REQ-G-4:
+- REQ-G-5:
+- REQ-G-6:
+- REQ-G-7:
+- REQ-G-8:
+- REQ-G-9:
+- REQ-S-1:
+- REQ-S-2:
+- REQ-S-3:
+- REQ-S-4:
+- REQ-S-5:
+- REQ-S-6:
+- REQ-S-7:
+- REQ-P-1: `test_req_p_1_plan_only_reads`
+- REQ-P-2: `test_req_p_2_one_json_object_with_all_keys`, `test_req_p_2_list_is_on_stderr_and_cut`, `test_req_p_2_wrong_arguments`
+- REQ-P-3: `test_req_p_3_first_change_fails`, `test_req_p_3_exception_is_not_a_traceback`
+- REQ-P-4: `test_req_p_4_plan_equals_apply`, `test_req_p_4_one_field_gives_one_update`
+- REQ-P-5: `test_req_p_5_redirect_does_not_take_the_token_along`, `test_req_p_5_token_is_never_printed`, `test_req_p_5_token_cut_by_the_length_limit`, `test_req_p_5_bad_token_file`, `test_req_p_5_unreadable_token_file`
+- REQ-P-6: `test_req_p_6_and_g_1_second_run`
+- REQ-P-7:
+- REQ-P-10: `test_req_p_10_marker`, `test_req_p_10_marker_counts_only_at_the_end`
+- REQ-P-11: `test_req_p_11_managed_is_deleted_unmanaged_is_not`
+- REQ-P-12: `test_req_p_12_unmanaged_twin`, `test_req_p_12_resource_in_another_network`
+- REQ-P-13: `test_req_p_13_absent`, `test_req_p_13_desired_and_absent`
+- REQ-P-14: `test_req_p_14_group_peers`, `test_req_p_14_groups_are_not_deleted`, `test_req_p_14_groups_of_identity_provider`, `test_req_p_14_group_is_both_managed_and_external`
+- REQ-P-15: `test_req_p_15_and_16_other_types_untouched`
+- REQ-P-16: `test_req_p_15_and_16_other_types_untouched`, `test_req_p_16_group_all`
+- REQ-P-17: `test_req_p_17_router_not_in_pillar`
+- REQ-P-18: `test_req_p_18_ambiguous_name`, `test_req_p_18_ambiguous_peer_and_absent`
+- REQ-P-19: `test_req_p_19_unmanaged_resource_in_a_removed_network`
+- REQ-P-20: `test_req_p_20_strange_answer`, `test_req_p_20_strange_account`, `test_req_p_20_timeout`, `test_req_p_20_nobody_listens`
+- REQ-P-21: `test_req_p_21_failed_read_changes_nothing`
+- REQ-P-22: `test_req_p_22_absolute_limit`, `test_req_p_22_at_the_limit_is_allowed`, `test_req_p_22_percent`, `test_req_p_22_two_of_ten_is_allowed`, `test_req_p_22_network_counts_with_its_content`, `test_req_p_22_absent_network_counts_with_its_content`
+- REQ-P-23: `test_req_p_23_zero_networks`, `test_req_p_23_empty_panel_is_fine`
+- REQ-P-24: `test_req_p_24_external_group_must_exist`, `test_req_p_24_accepts_base`, `test_req_p_24_defaults`, `test_req_p_24_accepts_address`, `test_req_p_24_rejects_address`, `test_req_p_24_accepts_group_all_and_external`, `test_req_p_24_rejects_schema_version`, `test_req_p_24_rejects_non_object`, `test_req_p_24_rejects_missing_section`, `test_req_p_24_rejects_bad_section`, `test_req_p_24_unknown_keys_everywhere`, `test_req_p_24_rejects_missing_resource_key`, `test_req_p_24_rejects_non_boolean`, `test_req_p_24_unknown_group`, `test_req_p_24_reports_all_errors_at_once`, `test_req_p_24_resource_names_unique_in_panel`, `test_req_p_24_rejects_router`, `test_req_p_24_rejects_duplicate_router`, `test_req_p_24_invalid_never_reaches_the_panel`
+- REQ-P-25: `test_req_p_25_keep_out`, `test_req_p_25_long_list_is_cut`
+- REQ-P-26: `test_req_p_26_creates_in_order`, `test_req_p_26_created_content`, `test_req_p_26_resource_moves_to_another_network`, `test_req_p_26_name_held_by_an_absent_network`, `test_req_p_26_deletes_in_reverse_order`
+- REQ-P-27: `test_req_p_27_stops_in_the_middle`, `test_req_p_27_created_without_id`
+- REQ-P-28: `test_req_p_28_warns`, `test_req_p_28_silent_when_far`, `test_req_p_28_takes_the_token_used_last`, `test_req_p_28_unknown_expiry_does_not_stop`
+- REQ-P-30: `test_req_p_30_order_does_not_matter`
+- REQ-P-31: `test_req_p_31_names_are_case_sensitive`
+- REQ-P-32: `test_req_p_32_missing_peer`, `test_req_p_32_renamed_peer_keeps_its_router`
+- REQ-P-33: `test_req_p_33_host_with_prefix_is_equal`, `test_req_p_33_duplicate_address`, `test_req_p_33_same_address_in_two_networks_is_fine`
+- REQ-P-34: `test_req_p_34_existing_policy_with_two_rules`, `test_req_p_34_adopt_without_rules`, `test_req_p_34_rejects_rule`, `test_req_p_34_rejects_missing_rule_key`, `test_req_p_34_exactly_one_rule`
+- REQ-P-35: `test_req_p_35_foreign_fields_give_no_update`, `test_req_p_35_group_keeps_resources_and_peers`, `test_req_p_35_policy_keeps_checks_and_rule_id`, `test_req_p_35_rule_with_a_resource_as_destination`, `test_req_p_35_settings_keep_the_rest`
+- REQ-P-36: `test_req_p_36_rejects_settings`, `test_req_p_36_accepts_settings`
+- REQ-P-40:
+- REQ-P-41: `test_req_p_41_rejects_names`, `test_req_p_41_rejects_names_of_other_types`, `test_req_p_41_accepts_255_characters`
+- REQ-P-42:
+- REQ-U-1:
+- REQ-U-2:
+- REQ-U-3:
+- REQ-U-4:
+- REQ-U-5:
+- REQ-U-6:
+- REQ-U-7:
+- REQ-U-8:
+- REQ-U-9:
+- REQ-U-10:
+- REQ-W-1:
+- REQ-W-2:
+- REQ-W-3:
+- REQ-W-4:
+- REQ-W-5:
+- REQ-W-6:
+- REQ-W-7:

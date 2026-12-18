@@ -185,10 +185,12 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   `adopt: true` on a desired object (REQ-P-12) and the `absent` lists (REQ-P-13).
 - **REQ-P-12** If a desired object has the same name as an existing unmanaged object, the
   script stops with an error that names it. With `adopt: true` on that object in pillar, the
-  script takes it over: updates it to the desired state and adds the marker.
+  script takes it over: updates it to the desired state and adds the marker. A resource can be
+  adopted only inside its own network.
 - **REQ-P-13** `absent` in pillar lists objects to delete by name whether managed or not
   (`absent: {policies: [...], networks: [...], groups: [...]}`). Deleting a network deletes
-  its resources and routers. Names that do not exist are not an error.
+  its resources and routers. Names that do not exist are not an error. A name cannot be both
+  desired and absent.
 - **REQ-P-14** Groups have no description in the API, so they carry no marker. Rule: a group
   named in the desired state is created if missing; **a group is deleted only through
   `absent`**. Groups created by the identity provider (`issued` is `jwt` or `integration`)
@@ -200,10 +202,13 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
 - **REQ-P-17** Routers have no description, so they carry no marker. They belong to their
   network: in a managed network the router list of the pillar is the whole truth, and a router
   that is not in it is deleted. Routers of unmanaged networks are not touched.
-- **REQ-P-18** The panel does not enforce unique names of networks and policies, and groups
-  from an identity provider may share a name with another group. If a name used in the desired
+- **REQ-P-18** The panel does not enforce unique names of peers, networks and policies, and
+  groups from an identity provider may share a name with another group. If a name used in the desired
   state or in `absent` matches more than one object in the panel, the script stops with an
   error that names it. It never picks one of them.
+- **REQ-P-19** Deleting a network deletes everything in it. If a managed network is no longer in
+  pillar but holds resources without the marker, the script stops with an error that names
+  them. Only listing the network in `absent` deletes it together with them.
 
 ### 6.4 Safety limits
 
@@ -215,7 +220,9 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   (default 25) or more than `limits:max_delete_percent` (default 20) of the managed objects
   of that type, the script refuses, lists what it would delete, and exits 1. This guards
   against a pillar that rendered empty by mistake. The guard is lifted only by
-  `limits:allow_mass_delete: true` in pillar.
+  `limits:allow_mass_delete: true` in pillar. `max_delete` is compared with the sum over all
+  types. Resources and routers that disappear together with their network are counted, also
+  for a network listed in `absent`.
 - **REQ-P-23** A desired state with zero networks while managed networks exist is refused
   under the same rule, whatever the limits say, unless `allow_mass_delete` is true.
 - **REQ-P-24** `desired.json` is validated before any request: schema version, types, unique
@@ -224,7 +231,8 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   existing group listed in `external_groups`), valid `address` (IPv4 host, IPv4 CIDR without
   host bits, or a lower-case ASCII domain, optionally starting with `*.`), a router has either
   `peer` or `peer_groups`, a policy follows REQ-P-34. Any error stops the run with all errors
-  listed. Whether a group of `external_groups` exists is known only after reading the panel;
+  listed. An unknown key is an error, so that a typing mistake cannot pass silently. Whether a
+  group of `external_groups` exists is known only after reading the panel;
   it is checked then, before the first change.
 - **REQ-P-25** Keep-out. A resource whose address equals or contains an address from
   `keep_out` (panel, gateways, identity provider) is not created; it is listed in the output
@@ -233,7 +241,9 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   policies, then account settings; deletions in reverse order (policies, resources, routers,
   networks, groups). A policy is never left pointing at a deleted group. Exception: a managed
   resource whose name moves to another network is deleted directly before it is created there,
-  because the panel refuses the same name twice. It counts as one delete and one create.
+  because the panel refuses the same name twice. It counts as one delete and one create. The
+  same applies to any resource of a network listed in `absent`. If the name is held by another
+  unmanaged resource, the script stops with an error.
 - **REQ-P-27** On an error in the middle of `apply` the script stops at once (no further
   changes), reports what was done, exits 1. The next run continues from the real state of the
   panel: there is no local state file to repair.
@@ -260,14 +270,17 @@ Only these fields are compared and written. A field not listed is left as the pa
 - **REQ-P-31** Names are compared exactly, case-sensitive.
 - **REQ-P-32** A router may refer to a peer by name. If that peer is not registered yet, the
   router is skipped with a warning and the run still succeeds; other objects are applied.
-  Preferred form is `peer_groups`, which has no such dependency.
+  Preferred form is `peer_groups`, which has no such dependency. While a router of a network
+  is skipped, no router of that network is deleted: the peer may only have been renamed. A
+  missing peer in `peers` of a group is left out with a warning in the same way.
 - **REQ-P-33** Duplicate addresses inside one network are an error of validation (REQ-P-24).
   The pillar is responsible for removing duplicates (the example macro does it). A host
   address and the same address with `/32` are equal, here and when comparing with the panel.
 - **REQ-P-34** A policy has exactly one rule: NetBird 0.85 gives every new rule of a policy the
   same id, so a second rule cannot be stored. `ports` and `port_ranges` exclude each other, and
   neither is allowed with protocol `all` or `icmp`. An existing policy with more than one rule
-  is not updated: the script stops with an error that names it.
+  is not updated: the script stops with an error that names it. With `adopt: true` the key
+  `rules` may be left out: the rule in the panel then stays as it is, and the policy must exist.
 - **REQ-P-35** `PUT` replaces the whole object, so every update sends back the fields this
   formula does not manage, as they were read: peers and resources of a group, posture checks
   of a policy, all account settings.
@@ -337,7 +350,8 @@ netbird:
 ```
 
 Defaults: `enabled: true` for resources, routers, policies and rules; `masquerade: true`;
-`metric: 9999`; `description: ''`.
+`metric: 9999`; `description: ''`; the limits and the marker as shown. All other keys of a
+resource, router or rule shown above are required.
 
 ### 6.7 Routes from Salt pillar
 
