@@ -61,6 +61,12 @@ def test_req_p_22_two_of_eleven_is_allowed(run, fake, desired):
     assert run("apply", desired).counts == (0, 0, 2)
 
 
+def test_req_p_22_exactly_at_the_percentage_is_allowed(run, fake, desired):
+    run("apply", fill(desired, 12))  # 15 resources, 20 % is 3
+    del desired["networks"]["net"]["resources"][-3:]
+    assert run("apply", desired).counts == (0, 0, 3)
+
+
 def test_req_p_22_percent_is_ignored_for_ten_objects(run, fake, desired):
     run("apply", fill(desired, 7))  # 10 resources
     del desired["networks"]["net"]["resources"][-3:]
