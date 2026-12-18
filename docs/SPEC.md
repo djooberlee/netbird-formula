@@ -1,6 +1,6 @@
 # netbird-formula: specification
 
-Status: draft 1.
+Status: draft 2 (assumptions checked against NetBird 0.85.1 and Salt 3006, see ACCEPTANCE §1).
 Change rule: when behaviour changes, change this file and the test first, then the code.
 
 Related: [DESIGN.md](DESIGN.md) (how), [ACCEPTANCE.md](ACCEPTANCE.md) (how we know it works).
@@ -98,7 +98,7 @@ Directory `netbird:server:dir`, with:
 - **REQ-S-3** `docker compose up -d` runs only when a rendered file changed or a container of
   the project is not running. With `test=true` it reports and does nothing.
 - **REQ-S-4** After `up`, the state waits until `GET https://<domain>/api/instance` (no auth
-  needed, verify) answers, and fails if it does not within the timeout.
+  needed) answers, and fails if it does not within the timeout.
 - **REQ-S-5** The three secrets of `config.yaml` (`authSecret`,
   `auth.sessionCookieEncryptionKey`, `store.encryptionKey`) come from pillar. The formula never
   generates them. A missing secret is an error before any file is written.
@@ -118,7 +118,7 @@ netbird:
     letsencrypt_email: admin@example.org
     images:
       server: netbirdio/netbird-server:0.85.1
-      dashboard: netbirdio/dashboard:vX.Y.Z   # the release that matches the server
+      dashboard: netbirdio/dashboard:v2.102.1   # versioned separately, see ACCEPTANCE V-8
       traefik: traefik:v3.7.18
     stun_port: 3478
     docker_subnet: 172.30.0.0/24
@@ -158,10 +158,12 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
 ```
 
 - **REQ-P-1** `plan` never sends a request other than `GET`.
-- **REQ-P-2** The last line of stdout is one JSON object for Salt `stateful`:
+- **REQ-P-2** Stdout holds exactly one JSON object for Salt `stateful` and nothing else:
   `{"changed": true|false, "comment": "...", "create": N, "update": N, "delete": N}`.
-  Lines before it are a human-readable list of changes, at most 10 names per object type and
-  action, then `... and N more`.
+  The human-readable list of changes goes to stderr, at most 10 names per object type and
+  action, then `... and N more`. Reason: Salt parses JSON only when the whole stdout is JSON;
+  text before it makes the state fail (ACCEPTANCE V-1). Salt shows stderr only when `changed`
+  is true, so warnings, skipped objects and the reason of a refusal are also in `comment`.
 - **REQ-P-3** Exit code 0: success (changed or not). Exit code 1: refused or failed; then
   `changed` is false unless something was already changed, in which case the comment says
   exactly what was done before the failure.
@@ -195,6 +197,13 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   and every other object type not named in §6.5 are never changed.
 - **REQ-P-16** The group `All` is built in: never created, changed or deleted. It may be
   referenced by name.
+- **REQ-P-17** Routers have no description, so they carry no marker. They belong to their
+  network: in a managed network the router list of the pillar is the whole truth, and a router
+  that is not in it is deleted. Routers of unmanaged networks are not touched.
+- **REQ-P-18** The panel does not enforce unique names of networks and policies, and groups
+  from an identity provider may share a name with another group. If a name used in the desired
+  state or in `absent` matches more than one object in the panel, the script stops with an
+  error that names it. It never picks one of them.
 
 ### 6.4 Safety limits
 
@@ -210,21 +219,28 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
 - **REQ-P-23** A desired state with zero networks while managed networks exist is refused
   under the same rule, whatever the limits say, unless `allow_mass_delete` is true.
 - **REQ-P-24** `desired.json` is validated before any request: schema version, types, unique
-  names per type, every referenced group exists in `groups` (or is `All`, or is an existing
-  group listed in `external_groups`), valid `address` (IPv4 host, IPv4 CIDR, or domain,
-  optionally starting with `*.`). Any error stops the run with all errors listed.
+  names per type (resource names: unique in the whole panel, not only in their network, because the
+  panel enforces that), every referenced group exists in `groups` (or is `All`, or is an
+  existing group listed in `external_groups`), valid `address` (IPv4 host, IPv4 CIDR without
+  host bits, or a lower-case ASCII domain, optionally starting with `*.`), a router has either
+  `peer` or `peer_groups`, a policy follows REQ-P-34. Any error stops the run with all errors
+  listed. Whether a group of `external_groups` exists is known only after reading the panel;
+  it is checked then, before the first change.
 - **REQ-P-25** Keep-out. A resource whose address equals or contains an address from
   `keep_out` (panel, gateways, identity provider) is not created; it is listed in the output
   as skipped. Reason: routing the panel or a gateway into its own tunnel breaks the VPN.
 - **REQ-P-26** Order of changes: create groups, then networks, routers, resources, then
   policies, then account settings; deletions in reverse order (policies, resources, routers,
-  networks, groups). A policy is never left pointing at a deleted group.
+  networks, groups). A policy is never left pointing at a deleted group. Exception: a managed
+  resource whose name moves to another network is deleted directly before it is created there,
+  because the panel refuses the same name twice. It counts as one delete and one create.
 - **REQ-P-27** On an error in the middle of `apply` the script stops at once (no further
   changes), reports what was done, exits 1. The next run continues from the real state of the
   panel: there is no local state file to repair.
 - **REQ-P-28** Token expiry. If the token expires in fewer than `limits:token_warn_days`
-  (default 30) days, the comment starts with a warning. (Needs the token's own id, see DESIGN;
-  if the API does not allow it, drop this requirement and record why.)
+  (default 30) days, the comment starts with a warning. The API does not say which token of a
+  user is in use: if the user has several, the one used last is taken (DESIGN §2.2). If the
+  expiry cannot be read, the comment says so and the run goes on.
 
 ### 6.5 Managed object types and compared fields
 
@@ -246,7 +262,18 @@ Only these fields are compared and written. A field not listed is left as the pa
   router is skipped with a warning and the run still succeeds; other objects are applied.
   Preferred form is `peer_groups`, which has no such dependency.
 - **REQ-P-33** Duplicate addresses inside one network are an error of validation (REQ-P-24).
-  The pillar is responsible for removing duplicates (the example macro does it).
+  The pillar is responsible for removing duplicates (the example macro does it). A host
+  address and the same address with `/32` are equal, here and when comparing with the panel.
+- **REQ-P-34** A policy has exactly one rule: NetBird 0.85 gives every new rule of a policy the
+  same id, so a second rule cannot be stored. `ports` and `port_ranges` exclude each other, and
+  neither is allowed with protocol `all` or `icmp`. An existing policy with more than one rule
+  is not updated: the script stops with an error that names it.
+- **REQ-P-35** `PUT` replaces the whole object, so every update sends back the fields this
+  formula does not manage, as they were read: peers and resources of a group, posture checks
+  of a policy, all account settings.
+- **REQ-P-36** Under `settings` an unknown key, a read-only key (`embedded_idp_enabled`,
+  `local_auth_disabled`) and a key whose value is a list of group ids (`peer_expose_groups`,
+  `ipv6_enabled_groups`, `extra.network_traffic_logs_groups`) are errors of validation.
 
 ### 6.6 Pillar
 
@@ -321,9 +348,9 @@ Defaults: `enabled: true` for resources, routers, policies and rules; `masquerad
   The formula ships an example (`pillar.example`) and a reusable Jinja macro that turns a
   `name: ip` map into resources: unique by address, name is the server name, sorted, so the
   rendered file is stable between runs.
-- **REQ-P-41** Resource names must be valid for the API. The macro and the validator agree on
-  the allowed characters and maximum length (to be measured against the API, see
-  ACCEPTANCE V-4).
+- **REQ-P-41** The panel does not limit the names of networks and resources, not even to
+  non-empty ones, so the validator sets the rule for all names: 1 to 255 characters, printable,
+  no space at the beginning or the end. The macro produces only such names.
 - **REQ-P-42** Rendering the same pillar twice gives a byte-identical `desired.json` (sorted
   keys, no timestamps), otherwise `file.managed` would report a change on every run.
 

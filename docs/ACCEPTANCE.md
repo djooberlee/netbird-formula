@@ -10,15 +10,15 @@ differs. Items marked (host) need a read-only command on a server.
 
 | # | Question | How | Answer |
 |---|---|---|---|
-| V-1 | Does `cmd.run` `stateful` with `test_name` behave as DESIGN §2.4 says in the Salt of the image? | Read `salt/states/cmd.py` inside the image built by `./.docker_build.sh` (version 3006). | |
-| V-2 | Is `GET /api/instance` reachable without a token? | `curl -s -o /dev/null -w '%{http_code}' https://<domain>/api/instance` | |
+| V-1 | Does `cmd.run` `stateful` with `test_name` behave as DESIGN §2.4 says in the Salt of the image? | Read `salt/states/cmd.py` inside the image built by `./.docker_build.sh` (version 3006). | **No, DESIGN was wrong.** Salt 3006.31: the whole stdout must be one JSON object; text before a JSON line fails the state (tried with the parser of the image). `test_name`, `None` in test mode and failure on a non-zero exit code work as described. REQ-P-2 and DESIGN §2.4 corrected: the list of changes goes to stderr. |
+| V-2 | Is `GET /api/instance` reachable without a token? | `curl -s -o /dev/null -w '%{http_code}' https://<domain>/api/instance` | Yes. 200 without a token, body `{"setup_required":false}`; the source registers the path as a bypass of authentication. |
 | V-3 | Does the 0.85 client have `netbird up --setup-key-file` and `netbird status --json`? | (host) `netbird up --help`, `netbird status --help` on the gateway | |
-| V-4 | Limits for names of groups, networks, resources, policies: length, characters, uniqueness; what a duplicate returns. | OpenAPI file first; then the panel source (`management/server` in netbirdio/netbird at tag v0.85.1); last, against a test panel with a throwaway network. | |
-| V-5 | Does `DELETE /networks/{id}` remove its resources and routers? | Source, then test panel as in V-4. | |
-| V-6 | Does `PUT /accounts/{id}` need the whole `settings` object? Does a partial one reset the rest? | Source (`shared/management/http/api`, handler of accounts). Never try on the panel with a partial object. | |
-| V-7 | Can a token learn its own expiry (REQ-P-28)? | `GET /users` (field `is_current`), then `GET /users/{id}/tokens`. | |
-| V-8 | Which `netbirdio/dashboard` tag matches server 0.85.1? | Docker Hub tags, dashboard releases on GitHub, the `getting-started.sh` of that release. | |
-| V-9 | Maximum page size or pagination of `GET` list endpoints with more than 1000 objects. | About 1100 resources were seen returned in one response; confirm in source. | |
+| V-4 | Limits for names of groups, networks, resources, policies: length, characters, uniqueness; what a duplicate returns. | OpenAPI file first; then the panel source (`management/server` in netbirdio/netbird at tag v0.85.1); last, against a test panel with a throwaway network. | From the source. Networks, resources: no limit of length or characters, even empty is accepted; groups, policies: only not empty. Unique: resource names per **account** (duplicate: 422), API groups (409). Not unique: networks, policies, groups from an identity provider. Own rule set in REQ-P-41; REQ-P-18, 24, 26 changed. Not tried on a panel. |
+| V-5 | Does `DELETE /networks/{id}` remove its resources and routers? | Source, then test panel as in V-4. | Yes, in one transaction: resources, then routers, then the network (source). Deleting a resource that a reverse proxy service uses is refused. |
+| V-6 | Does `PUT /accounts/{id}` need the whole `settings` object? Does a partial one reset the rest? | Source (`shared/management/http/api`, handler of accounts). Never try on the panel with a partial object. | Yes, the whole object. Missing keys are reset to zero values; a missing `extra` is kept, a partial `extra` is reset inside (source). REQ-P-35, 36 added. |
+| V-7 | Can a token learn its own expiry (REQ-P-28)? | `GET /users` (field `is_current`), then `GET /users/{id}/tokens`. | Yes, with a limit: `GET /users` marks the current user, `GET /users/{id}/tokens` gives `expiration_date` and `last_used`, but not which token is in use. `GET /users/current` is refused for service users. REQ-P-28 kept. |
+| V-8 | Which `netbirdio/dashboard` tag matches server 0.85.1? | Docker Hub tags, dashboard releases on GitHub, the `getting-started.sh` of that release. | No official mapping. `v2.101.0` (2026-12-07) is the first with the settings of 0.85; `v2.102.1` (2026-12-14) is the last before server 0.85.2 and is the one to pin. `v2.103.0` adds an exit node page backed by the management API, not checked against 0.85.1. |
+| V-9 | Maximum page size or pagination of `GET` list endpoints with more than 1000 objects. | About 1100 resources were seen returned in one response; confirm in source. | No pagination in any `/api` list endpoint we use (source). |
 | V-10 | How do clients behave with several hundred domain resources? | Experiment on a test panel: 50, 200, 700 domains; Windows and a phone; connect time, memory, whether sites open. | |
 
 ## 2. Automatic tests
@@ -32,13 +32,18 @@ Validation (REQ-P-24, 25, 33):
 
 - rejects: wrong schema version, missing keys, wrong types, duplicate names, unknown group in
   a resource, router, or policy, invalid address (`300.1.1.1`, `10.0.0.0/33`, `exa mple.com`,
-  empty), duplicate address in one network, `latest`-style nonsense in booleans;
+  empty), a CIDR with host bits, an upper-case domain, duplicate address in one network (also
+  `192.0.2.1` and `192.0.2.1/32`), the same resource name in two networks, a name that is
+  empty, too long or has a space at the end, `latest`-style nonsense in booleans;
+- rejects in policies (REQ-P-34): no rule, two rules, `ports` together with `port_ranges`,
+  ports with protocol `all` or `icmp`; in routers: both or neither of `peer`, `peer_groups`;
+- rejects in settings (REQ-P-36): unknown, read-only and group id keys;
 - accepts: host IP, CIDR, domain, `*.domain`, group `All`, groups from `external_groups`;
 - reports all errors at once, not only the first;
 - a resource equal to a keep-out address is skipped; a CIDR that contains a keep-out address
   is skipped; both are named in the output; neighbours are not affected.
 
-Planning, pure functions (REQ-P-4, 10..16, 26, 30..32):
+Planning, pure functions (REQ-P-4, 10..18, 26, 30..32, 34, 35):
 
 - empty panel plus desired state gives creates in the right order;
 - equal states give an empty plan;
@@ -51,6 +56,13 @@ Planning, pure functions (REQ-P-4, 10..16, 26, 30..32):
 - groups: never deleted without `absent`; `jwt` and `integration` groups untouchable; `All`
   untouchable;
 - router by missing peer name: skipped with a warning, rest applied;
+- an extra router in a managed network is deleted, in an unmanaged network it is not;
+- two networks, policies or groups with one name in the panel: error when the name is used;
+- a host address that the panel returns with `/32` gives no update;
+- a resource that moves to another network: delete directly before create;
+- an update of a group keeps its resources, of a policy its posture checks and rule id, of the
+  settings every key we do not own (the fake resets what is missing, as the panel does);
+- an existing policy with two rules: error;
 - deletions are ordered policies, resources, routers, networks, groups.
 
 Guards (REQ-P-20..23, 27):
@@ -67,7 +79,8 @@ Contract (REQ-P-1..7, 28):
 
 - `plan` sends only GET (assert on the fake's request log);
 - second `apply` sends only GET and prints `"changed": false`;
-- last stdout line is valid JSON with the required keys in every exit path, including errors;
+- the whole stdout is one JSON object with the required keys in every exit path, including
+  errors; the list of changes is on stderr; warnings and refusals are also in `comment`;
 - long lists are cut to 10 names plus a count;
 - the token never appears in stdout or stderr, also when the server echoes headers in an
   error and when an exception is raised;

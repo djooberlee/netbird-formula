@@ -47,7 +47,7 @@ load desired.json -> validate (REQ-P-24) -> read token file
 -> build actual model (ids replaced by names) -> diff -> plan (ordered list of actions)
 -> guards (REQ-P-11..14, 22, 23, 25) -> plan: print and exit
                                      -> apply: execute actions in order, stop on first error
--> print human lines, then the JSON line
+-> human lines to stderr, one JSON object to stdout (also on every error path)
 ```
 
 Pure functions, each unit-tested without HTTP: `validate(desired)`, `normalise_actual(raw)`,
@@ -67,7 +67,7 @@ Header `Authorization: Token <personal access token>`, base `<url>/api`.
 | routers | `GET/POST /networks/{id}/routers`, `PUT/DELETE .../{rid}` | `peer` or `peer_groups` (ids), `metric*`, `masquerade*`, `enabled*` |
 | policies | `GET/POST /policies`, `PUT/DELETE /policies/{id}` | `name*`, `enabled*`, `description`, `rules*`: `name*`, `enabled*`, `action*` (accept, drop), `bidirectional*`, `protocol*` (all, tcp, udp, icmp, netbird-ssh), `ports`, `port_ranges`, `sources`, `destinations` (ids) |
 | account | `GET /accounts` (list with one item), `PUT /accounts/{id}` | `settings*` (whole object: read, change the keys we own, write back) |
-| token expiry | `GET /users/{userId}/tokens` | `expiration_date` |
+| token expiry | `GET /users` (the item with `is_current`), `GET /users/{userId}/tokens` | `expiration_date`, `last_used` |
 
 Notes:
 
@@ -75,16 +75,36 @@ Notes:
   merged over the actual object for fields we do not own.
 - Groups in responses carry `issued` (`api`, `jwt`, `integration`) and their peers and
   resources; a resource's `groups` come back as objects with `id` and `name`.
-- The resource `type` (`host`, `subnet`, `domain`) is derived by the panel from `address`.
+- `PUT /groups/{id}` without `peers` or `resources` empties that list. Always send both.
+- An empty list may come back as `null` or be missing (`peers` and `resources` of a group,
+  tokens, `sources` of a rule). `normalise_actual` turns both into `[]`.
+- The resource `type` (`host`, `subnet`, `domain`) is derived by the panel from `address`. A
+  host comes back with `/32`; a subnet with host bits and a domain come back as they were sent.
+- Resource names are unique per account: a duplicate gives 422 (`InvalidArgument`). A duplicate
+  API group gives 409. Networks and policies accept duplicates without an error.
+- A policy silently drops group ids that do not exist. Resolve every name before sending.
+- Send the existing rule `id` when updating a policy. A rule has either `sources` or
+  `sourceResource` (same for destinations): when we write one, leave out the other.
+- `DELETE /groups/{id}` is refused with 400 while a resource, policy, router, setup key, user,
+  route or name server group still uses the group. Report the message of the panel.
+- List endpoints under `/api` have no pagination. One exists only under `/api/v1alpha1`.
+- The panel can limit requests per token (`NB_API_RATE_LIMITING_ENABLED`, off by default, then
+  a burst of 500 and 6 per minute). 429 is an error like any other: stop (REQ-P-27).
+- `GET /users/current` refuses service users with 403: use the list. `last_used` is written at
+  most once a minute, so with several tokens the newest `last_used` is ours, or nearly so; on
+  a tie take the earlier expiry.
 - The legacy `/api/routes` is a different, older mechanism. Do not use it.
-- `PUT /accounts/{id}` requires the complete `settings` object; sending a partial one may
-  reset other settings. Test this against the fake and verify on the test panel (V-6).
+- `PUT /accounts/{id}` requires the complete `settings` object: a missing key is reset to its
+  zero value, and a missing key inside a supplied `extra` too. Send back what `GET` returned
+  with our keys replaced, without the two read-only keys and without `onboarding`.
+  `network_range` and `network_range_v6` in `GET` are the effective ranges, also when nobody
+  set them; sending them back keeps the ranges as they are. The fake must reset missing keys,
+  so that a partial `PUT` fails the tests.
 
 ### 2.3 What is unknown and must be measured (see ACCEPTANCE "verification")
 
-Limits on name length and characters; whether names must be unique per network; how the API
-reports a duplicate; whether deleting a network cascades; whether the token can find its own
-expiry; behaviour of clients with hundreds of domain resources.
+Behaviour of clients with hundreds of domain resources (V-10) and the flags of the gateway
+client (V-3). The other questions are answered in ACCEPTANCE §1.
 
 ### 2.4 `panel.sls`
 
@@ -111,11 +131,15 @@ Two traps of `test=true` (REQ-P-7):
    Start with (a), and show the `desired.json` diff (`show_changes: True`), which already tells
    the operator what will be different.
 
-Salt `stateful` behaviour to rely on (Salt 3006, `salt/states/cmd.py`; verify in the image,
-V-1): the last line of stdout is parsed as JSON (or `key=value`); `changed` and `comment` are
-taken from it, the other keys become the state's changes; in test mode with `test_name` that
-command is executed instead, and the result is `None` when it reports a change; a non-zero
-exit code makes the state fail.
+Salt `stateful` behaviour to rely on (checked in Salt 3006.31, `salt/states/cmd.py`, V-1):
+
+- the **whole** stdout is parsed as one JSON object. If that fails, only its last line is
+  parsed, and only as `key=value`. Text followed by a JSON line fails the state;
+- `changed` and `comment` are taken from it; when `changed` is true the other keys and stderr
+  become the state's changes. When it is false nothing but `comment` is shown;
+- in test mode with `test_name` that command is executed instead, and the result is `None`
+  when it reports a change;
+- a non-zero exit code makes the state fail, also in test mode.
 
 ## 3. `server.sls`
 
@@ -123,8 +147,9 @@ exit code makes the state fail.
 `cmd.run` `docker compose up -d` with `onchanges` on the files plus an `unless`-style check
 for "all services running"; then a wait loop on `/api/instance`.
 
-Pinning: `netbirdio/netbird-server` has version tags (0.85.1, 0.85.2). `netbirdio/dashboard` is versioned separately:
-find the dashboard release that matches the server version before pinning.
+Pinning: `netbirdio/netbird-server` has version tags (0.85.1, 0.85.2). `netbirdio/dashboard` is
+versioned separately (`v2.102.1`) and upstream publishes no table of matching versions. Rule:
+take the last dashboard release published before the next server release (V-8).
 
 A restart of `netbird-server` interrupts the management and relay connections of all clients
 for some seconds; established direct tunnels survive. Therefore `up -d` must never run without
