@@ -1,4 +1,4 @@
-"""netbird_user_sync.py against fakes of both APIs."""
+"""netbird_user_sync_authentik.py against fakes of both APIs."""
 import json
 
 import pytest
@@ -6,7 +6,7 @@ import pytest
 import fake_authentik
 import fake_netbird
 
-import netbird_user_sync as sync
+import netbird_user_sync_authentik as sync
 
 
 @pytest.fixture

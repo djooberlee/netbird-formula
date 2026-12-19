@@ -4,7 +4,7 @@ Description=Run the NetBird user sync regularly
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec={{ salt['pillar.get']('netbird:user_sync:interval', '1min') }}
+OnUnitActiveSec={{ salt['pillar.get']('netbird:user_sync_authentik:interval', '1min') }}
 AccuracySec=5s
 
 [Install]

@@ -5,15 +5,18 @@ panel objects through the REST API, and blocking of users removed in the identit
 
 ## Read first
 
-1. `docs/SPEC.md`: what must be built (requirements `REQ-*`).
-2. `docs/DESIGN.md`: how.
-3. `docs/ACCEPTANCE.md`: assumptions to verify, the test list, checks on a test instance.
+1. `docs/internals/SPEC.md`: what must be built (requirements `REQ-*`).
+2. `docs/internals/DESIGN.md`: how.
+3. `docs/internals/ACCEPTANCE.md`: assumptions to verify, the test list, checks on a test instance.
 
 ## How to work here
 
-- **Specification, then test, then code.** For a change of behaviour: edit `docs/SPEC.md`,
+- **Specification, then test, then code.** For a change of behaviour: edit `docs/internals/SPEC.md`,
   write or change the test, see it fail, then write the code. Every `REQ-*` has a test that
-  names it; the mapping is kept in `docs/ACCEPTANCE.md`.
+  names it; the mapping is kept in `docs/internals/ACCEPTANCE.md`.
+- A new or changed pillar key, default or message also changes `docs/pillar.md` or
+  `docs/troubleshooting.md`; a test compares them with the code. In the documents mark a command that
+  nobody has run as "not verified".
 - Scripts use the Python standard library only and must run on Python 3.8.
 - Before every commit `make check LEAK_PATTERNS=<file>` must pass: tests (local Python and 3.8),
   linters, coverage, leak check. `make help` lists the single targets. Needs Docker.

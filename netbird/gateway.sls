@@ -1,4 +1,4 @@
-{#- The NetBird client as a routing peer. docs/SPEC.md section 8. -#}
+{#- The NetBird client as a routing peer. docs/internals/SPEC.md section 8. -#}
 {%- from 'netbird/map.jinja' import require with context -%}
 {%- for key in ('management_url', 'version', 'setup_key') -%}
 {{- require('netbird:gateway:' ~ key) -}}

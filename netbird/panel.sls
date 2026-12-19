@@ -1,4 +1,4 @@
-{#- Objects of the NetBird panel through its REST API. See docs/SPEC.md section 6. -#}
+{#- Objects of the NetBird panel through its REST API. See docs/internals/SPEC.md section 6. -#}
 {%- from 'netbird/map.jinja' import require with context -%}
 {{- require('netbird:server:dir') -}}
 {{- require('netbird:panel:url') -}}

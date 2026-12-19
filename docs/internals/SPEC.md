@@ -28,7 +28,7 @@ In scope:
 |---|---|---|
 | Panel server (Docker Compose: Traefik, dashboard, netbird-server) | `netbird.server` | panel |
 | Objects in the panel through its REST API | `netbird.panel` | panel |
-| Blocking of users removed in Authentik | `netbird.user_sync` | panel |
+| Blocking of users removed in Authentik | `netbird.user_sync_authentik` | panel |
 | Gateway: NetBird client as a routing peer | `netbird.gateway` | gateways |
 
 Out of scope (do not build, do not "improve"):
@@ -78,6 +78,9 @@ Use the words of NetBird itself, in pillar, code and messages.
 - **REQ-G-8** Applying the formula to a host that was set up by hand must adopt it: no
   reinstall, no new database, no new peer identity (see §5.4, §8.3).
 - **REQ-G-9** Messages, comments, code and commit messages are in English.
+- **REQ-G-10** The documents for users match the code. `docs/pillar.md` describes every pillar key
+  that the formula reads or the validator accepts, and no other, with the right default and the
+  right "required". `docs/troubleshooting.md` holds every message of the scripts and states.
 
 ## 5. `netbird.server`
 
@@ -384,7 +387,7 @@ resource, router or rule shown above are required.
 - **REQ-P-42** Rendering the same pillar twice gives a byte-identical `desired.json` (sorted
   keys, no timestamps), otherwise `file.managed` would report a change on every run.
 
-## 7. `netbird.user_sync`
+## 7. `netbird.user_sync_authentik`
 
 NetBird asks the identity provider again only when a peer session expires (24 hours by
 default), so a user removed there keeps VPN access until then; blocking the user in NetBird
@@ -414,10 +417,18 @@ cuts it at once. The formula installs a script that does this and runs it by a s
 - **REQ-U-12** `enabled: false` stops and disables the timer. The files stay.
 - **REQ-U-13** A missing url, token or empty `allowed_groups` is an error: in the state while
   rendering, in the script before the first request.
+- **REQ-U-14** The state is optional, and it is the only one that needs Authentik. The other states
+  render and work without any key under `netbird:user_sync_authentik`. The name of the provider is in
+  the name of the state, its pillar key, its directory, script and units, so that a script for
+  another provider can stand beside it.
+- **REQ-U-15** Until 2026-12-19 the state was called `netbird.user_sync`. When the new timer runs, the
+  state removes what the old one left: the timer and the service `netbird-user-sync` and the
+  directory `<dir>/user_sync` with its tokens. Exactly one timer is left. With `enabled: false` the
+  old one is removed too. On a host without the old files this reports no changes.
 
 ```yaml
 netbird:
-  user_sync:
+  user_sync_authentik:
     enabled: true
     netbird_url: https://netbird.example.org
     netbird_token: <from the secret store>

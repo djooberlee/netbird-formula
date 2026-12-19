@@ -15,7 +15,7 @@ Environment:
   MAX_BLOCK                       the most users to block in one run
 
 Exit code 1: refused, failed, or some user could not be blocked.
-Standard library only, Python 3.8 or newer. The requirements (REQ-U-*) are in docs/SPEC.md.
+Standard library only, Python 3.8 or newer. The requirements (REQ-U-*) are in docs/internals/SPEC.md.
 """
 import argparse
 import http.client

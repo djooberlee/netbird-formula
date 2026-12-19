@@ -98,7 +98,7 @@ Contract (REQ-P-1..7, 28):
 Scale: 1200 resources desired, equal panel: plan in under 5 seconds on the fake; adding one
 resource sends exactly one POST.
 
-### 2.2 `netbird_user_sync.py` (REQ-U-1..8)
+### 2.2 `netbird_user_sync_authentik.py` (REQ-U-1..8)
 
 Cases:
 active and allowed (kept), deactivated, not in an allowed group, not found, two accounts with
@@ -129,7 +129,7 @@ One step at a time, `test=true` before every apply. Order matters.
 
 | # | Check | Pass when |
 |---|---|---|
-| A-1 | `state.apply netbird.user_sync test=true`, then apply, on the panel host | timer active; a journal line every minute; a deactivated test user is blocked within two minutes |
+| A-1 | `state.apply netbird.user_sync_authentik test=true`, then apply, on the panel host | timer active; a journal line every minute; a deactivated test user is blocked within two minutes |
 | A-2 | `state.apply netbird.server test=true` on the panel host | diff shows only what SPEC §5.4 allows |
 | A-3 | `state.apply netbird.server` | containers up, same volumes, dashboard opens, existing peers connected, login through Authentik works |
 | A-4 | `state.apply netbird.server` again | zero changes |
@@ -144,6 +144,7 @@ One step at a time, `test=true` before every apply. Order matters.
 | A-13 | `Default` policy disabled through pillar | from a client: gateway ports closed, resources still reachable |
 | A-14 | add a server to `ip/*` pillar, run the daily command | one resource appears |
 | A-15 | wrong API token in pillar | state fails, nothing changed, the token is not in the output |
+| A-16 | `state.apply netbird.user_sync_authentik` on a host with the old `netbird.user_sync`, then again | exactly one timer, `netbird-user-sync-authentik.timer`, is left and runs; the directory `user_sync` is gone; second run zero changes |
 
 ## 4. Definition of done for the first version
 
@@ -164,6 +165,7 @@ with an empty line is not done.
 - REQ-G-7: no custom modules in the repository; on an instance A-1 to A-6
 - REQ-G-8: `test_req_g_8_files_equal_the_installer`, `test_req_g_8_compose_file_differs_only_where_allowed`
 - REQ-G-9: review
+- REQ-G-10: `test_docs.py`, all `test_req_g_10_*`
 - REQ-S-1: `test_req_s_1_image_without_a_version`, `test_req_s_1_other_fixed_images`
 - REQ-S-2: `test_req_s_2_project_name_does_not_depend_on_the_directory`
 - REQ-S-3: `test_req_s_3_when_compose_runs`
@@ -221,6 +223,8 @@ with an empty line is not done.
 - REQ-U-11: `test_req_u_11_one_failure_does_not_protect_the_others`
 - REQ-U-12: `test_req_u_12_disabled`
 - REQ-U-13: `test_req_u_13_missing_setting`, `test_req_u_13_bad_setting`, `test_req_u_13_missing_key`
+- REQ-U-14: `test_req_u_14_no_other_state_needs_authentik`
+- REQ-U-15: `test_req_u_15_the_state_removes_what_the_old_one_left`; on an instance A-16
 - REQ-W-1: `test_req_w_1_repository_and_package`, `test_req_w_1_version_is_fixed`
 - REQ-W-2: `test_req_w_2_register`, `test_req_w_2_key_is_removed_after_a_failure`, `test_req_w_2_registration_without_a_key`, `test_req_w_2_setup_key`, `test_req_w_2_nothing_can_fail_between_the_key_and_the_script`
 - REQ-W-3: `test_req_w_3_nothing_to_do`, `test_req_w_3_one_setting_differs`, `test_req_w_3_stopped_client_is_connected_again`, `test_req_w_3_options`

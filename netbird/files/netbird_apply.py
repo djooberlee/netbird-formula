@@ -7,7 +7,7 @@
 stdout: one JSON object for Salt `cmd.run` with `stateful`. stderr: the list of changes.
 Exit code 0: success, changed or not. Exit code 1: refused or failed.
 
-Standard library only, Python 3.8 or newer. The requirements (REQ-*) are in docs/SPEC.md.
+Standard library only, Python 3.8 or newer. The requirements (REQ-*) are in docs/internals/SPEC.md.
 """
 import argparse
 import calendar

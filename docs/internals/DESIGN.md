@@ -15,7 +15,7 @@ netbird-formula/
     map.jinja               pillar access and the check for required keys
     server.sls
     panel.sls
-    user_sync.sls
+    user_sync_authentik.sls
     gateway.sls
     macros.jinja            resources_from_map() for pillars (REQ-P-40). Salt looks for the
                             imports of a pillar file only in the pillar tree: link it there
@@ -24,18 +24,20 @@ netbird-formula/
       config.yaml.jinja
       dashboard.env.jinja
       netbird_apply.py
-      netbird_user_sync.py
+      netbird_user_sync_authentik.py
       netbird_gateway.py
-      netbird-user-sync.env.jinja
-      netbird-user-sync.service.jinja
-      netbird-user-sync.timer.jinja
+      netbird-user-sync-authentik.env.jinja
+      netbird-user-sync-authentik.service.jinja
+      netbird-user-sync-authentik.timer.jinja
   tests/
     fake_netbird.py         in-memory fake of the panel API (http.server)
     fake_authentik.py
     requirements-dev.txt    pinned tools for the Makefile, never needed by the scripts
-    unit/test_apply_*.py, test_user_sync.py, test_gateway.py, test_sls_render.py
+    unit/test_apply_*.py, test_user_sync_authentik.py, test_gateway.py, test_sls_render.py
   docs/
-    SPEC.md DESIGN.md ACCEPTANCE.md
+    quickstart.md pillar.md states.md operations.md troubleshooting.md security.md
+    development.md          for users and contributors
+    internals/              SPEC.md DESIGN.md ACCEPTANCE.md
 ```
 
 ## 2. `netbird_apply.py`
@@ -207,9 +209,9 @@ registration, and it is not in the rendered state.
 
 Observed with the real client and server 0.85.1 in containers, see ACCEPTANCE V-3.
 
-## 5. `user_sync.sls`
+## 5. `user_sync_authentik.sls`
 
-`file.managed` for the script and an environment file (600) in `<dir>/user_sync`, and for two
+`file.managed` for the script and an environment file (600) in `<dir>/user_sync_authentik`, and for two
 units; `systemctl daemon-reload` when a unit changed; `service.running` with `enable` for the
 timer, which is restarted when its file changes.
 
@@ -218,6 +220,10 @@ timer, which is restarted when its file changes.
 - Values in it are in double quotes with `\`, `"`, `$` and a backquote escaped. systemd and `sh`
   read that the same way, so the tests read the file with `sh`. `ALLOWED_GROUPS` is a JSON list,
   because a group name may hold a comma.
+- The last three states remove the units and the directory of the former `netbird.user_sync`
+  (REQ-U-15). They require the new timer, so a failure before that leaves the old one running. For a
+  moment both run; blocking a user twice does no harm. `service.dead` on a unit that does not exist
+  is a success without changes.
 - `OnUnitActiveSec` also counts from a failed run, so the timer goes on after a failure (tried
   with systemd 259).
 
@@ -227,6 +233,11 @@ timer, which is restarted when its file changes.
   the endpoints in §2.2 that also records every request (to assert "only GET").
 - `.sls` rendering tests (`tests/render.py`): render each state and `pillar.example` with plain
   Jinja and stand-ins for the filters of Salt, and assert on the produced states.
+- `tests/unit/test_docs.py` compares the documents with the code (REQ-G-10). Pillar keys come from
+  `pillar.example`, from the states and templates, and from the validator itself, which is watched
+  while it checks a full example. Messages are all texts with a space in the scripts, so a new one is
+  found without a list; what is not a message is named in the test. Variable parts are written as
+  `<name>` in the document.
 - Integration checks on a test instance are listed in ACCEPTANCE.md.
 
 ## 7. Makefile

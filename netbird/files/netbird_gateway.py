@@ -8,7 +8,7 @@
 stdout: one JSON object for Salt `cmd.run` with `stateful`. Exit code 1: failed.
 
 `netbird up` on a connected client ignores new flags and exits with 0, so a setting is changed
-by `down` and `up`, and the result is always checked (REQ-W-3, 5, 9 in docs/SPEC.md).
+by `down` and `up`, and the result is always checked (REQ-W-3, 5, 9 in docs/internals/SPEC.md).
 Standard library only, Python 3.8 or newer.
 """
 import argparse

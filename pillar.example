@@ -39,7 +39,8 @@ netbird:
     disable_client_routes: true      # a gateway serves routes, it does not consume them
     ipv6_forwarding: false
 
-  user_sync:                         # netbird.user_sync, on the host of the panel
+  user_sync_authentik:               # netbird.user_sync_authentik, on the host of the panel;
+                                     # optional, leave it out without Authentik
     enabled: true
     netbird_url: https://netbird.example.org
     netbird_token: <from the secret store>

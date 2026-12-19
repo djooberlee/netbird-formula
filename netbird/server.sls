@@ -1,4 +1,4 @@
-{#- The panel: Docker Compose with Traefik, dashboard and the combined server. docs/SPEC.md section 5. -#}
+{#- The panel: Docker Compose with Traefik, dashboard and the combined server. docs/internals/SPEC.md section 5. -#}
 {%- from 'netbird/map.jinja' import require with context -%}
 {%- for key in ('dir', 'domain', 'letsencrypt_email', 'secrets:auth_secret',
                 'secrets:session_cookie_encryption_key', 'secrets:store_encryption_key') -%}
