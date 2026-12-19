@@ -8,6 +8,7 @@ How the specification ([SPEC.md](SPEC.md)) is implemented.
 netbird-formula/
   AGENTS.md                 rules for contributors and coding agents (CLAUDE.md is a symlink)
   README.md                 short human overview (write last)
+  Makefile                  checks for development, see §7
   pillar.example            full example, test instance values replaced by placeholders
   netbird/                  the Salt state tree, linked into a Salt repo as salt/netbird
     init.sls                includes nothing by default; documents the four states
@@ -31,6 +32,7 @@ netbird-formula/
   tests/
     fake_netbird.py         in-memory fake of the panel API (http.server)
     fake_authentik.py
+    requirements-dev.txt    pinned tools for the Makefile, never needed by the scripts
     unit/test_apply_*.py, test_user_sync.py, test_gateway.py, test_sls_render.py
   docs/
     SPEC.md DESIGN.md ACCEPTANCE.md
@@ -223,9 +225,29 @@ timer, which is restarted when its file changes.
 
 - `pytest`, no network: HTTP goes to `tests/fake_netbird.py`, an in-memory implementation of
   the endpoints in §2.2 that also records every request (to assert "only GET").
-- Run locally with the system Python and also under 3.8:
-  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest jinja2 pyyaml && pytest -q"`.
 - `.sls` rendering tests (`tests/render.py`): render each state and `pillar.example` with plain
   Jinja and stand-ins for the filters of Salt, and assert on the produced states.
 - Integration checks on a test instance are listed in ACCEPTANCE.md.
+
+## 7. Makefile
+
+`make check` is what passes before every commit; `make help` lists the targets.
+
+| Target | What it does |
+|---|---|
+| `test` | `pytest` with the local Python (3.10 or newer, the pinned tools need it) |
+| `test-py38` | the same tests in `python:3.8-slim`, the repository is mounted read-only |
+| `lint` | `ruff` for Python (with 3.8 as the target), `yamllint` for the YAML fixtures and for `pillar.example` after rendering: PyYAML accepts a duplicate key silently, `yamllint` does not |
+| `coverage` | lines and branches of `netbird/files/*.py`; fails below `COVERAGE_MIN` percent |
+| `leak-check` | searches the working copy and the index for the patterns of the file `LEAK_PATTERNS` |
+
+- The tools live in a virtual environment outside the working copy (`VENV`, by default in the cache
+  directory of the user), made from `tests/requirements-dev.txt` and renewed when that file changes.
+  Byte code, caches and coverage data are not written to the working copy.
+- `LEAK_PATTERNS` has no default and the list is never in this repository: it would itself name what
+  must not leak. The file holds one extended regular expression per line. A missing or empty file, an
+  empty line (it would match everything) and an error of `git grep` all fail: the check must never
+  pass without having searched.
+- `leak-check` reads tracked and new files, not ignored ones, and the index separately, because what
+  is staged can differ from the file on disk. It does not read commit messages.
 

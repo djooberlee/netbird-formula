@@ -1,0 +1,5 @@
+extends: relaxed
+rules:
+  line-length: disable
+  # blank lines are left where Jinja blocks were
+  empty-lines: disable

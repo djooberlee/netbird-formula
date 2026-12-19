@@ -1,0 +1,7 @@
+# Tools for development only (Makefile). The scripts of the formula need the standard library.
+coverage==7.18.0
+jinja2==3.1.6
+pytest==9.2.0
+pyyaml==6.0.5
+ruff==0.17.8
+yamllint==1.38.0

@@ -14,9 +14,9 @@ panel objects through the REST API, and blocking of users removed in the identit
 - **Specification, then test, then code.** For a change of behaviour: edit `docs/SPEC.md`,
   write or change the test, see it fail, then write the code. Every `REQ-*` has a test that
   names it; the mapping is kept in `docs/ACCEPTANCE.md`.
-- Scripts use the Python standard library only and must run on Python 3.8. Run the tests with
-  your Python and with
-  `docker run --rm -v "$PWD":/w -w /w python:3.8-slim sh -c "pip -q install pytest jinja2 pyyaml && pytest -q"`.
+- Scripts use the Python standard library only and must run on Python 3.8.
+- Before every commit `make check LEAK_PATTERNS=<file>` must pass: tests (local Python and 3.8),
+  linters, coverage, leak check. `make help` lists the single targets. Needs Docker.
 - Tests never touch a real panel: HTTP goes to the fakes in `tests/`.
 - Do not add features that the specification does not ask for.
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`,
@@ -28,6 +28,10 @@ Nothing about a real installation belongs here: no host names, domains, IP addre
 people, company or customer names, tokens, keys, or paths of a private repository. Examples
 use `example.org` and the documentation address ranges (`192.0.2.0/24`, `198.51.100.0/24`).
 Notes about real installations live outside this repository.
+
+`make leak-check LEAK_PATTERNS=<file>` searches for such words. The file holds your own list, one
+extended regular expression per line; keep it outside this repository. Commit messages are not
+searched: read them yourself.
 
 ## Safety
 

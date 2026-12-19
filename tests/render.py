@@ -33,9 +33,12 @@ def template(source, **context):
     return _environment().from_string(source).render(**context)
 
 
+def pillar_example_text():
+    return _environment().get_template("pillar.example").render()
+
+
 def pillar_example():
-    return yaml.safe_load((ROOT / "pillar.example").read_text() and
-                          _environment().get_template("pillar.example").render())
+    return yaml.safe_load(pillar_example_text())
 
 
 def _with_pillar(template, pillar):
