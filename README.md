@@ -41,6 +41,7 @@ formula, see [operations](docs/operations.md). No licence has been chosen yet.
 | [docs/quickstart.md](docs/quickstart.md) | from an empty server to the first connected client |
 | [docs/pillar.md](docs/pillar.md) | every pillar key |
 | [docs/states.md](docs/states.md) | what each state does and changes |
+| [docs/topologies.md](docs/topologies.md) | where to put panel and gateways, exit nodes, DNS for clients |
 | [docs/operations.md](docs/operations.md) | daily work, upgrades, backup, adopting an existing installation |
 | [docs/security.md](docs/security.md) | tokens, secrets, what is open |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | every error message and common problems |

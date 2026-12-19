@@ -81,7 +81,8 @@ objects of the same name see [take over an existing object](#take-over-an-existi
 With `peer_groups` in the router nothing else is needed. With `peer` add a second router with the name of
 the new device.
 
-Two gateways for one network, and what happens when one of them fails, are **not verified**.
+How clients choose between several gateways, and how long a failure lasts:
+[topologies](topologies.md#several-gateways-for-one-network).
 
 ## Remove a gateway
 

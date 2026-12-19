@@ -17,6 +17,9 @@ without a mark were run on a test installation. The others say **not verified** 
 | panel | Docker with the Compose plugin, Python 3.8 or newer |
 | gateway | Debian or Ubuntu, Python 3.8 or newer, open from everywhere: UDP 51820 |
 
+This guide puts the panel and the gateway on separate servers. Other ways, and what they cost, are in
+[topologies](topologies.md).
+
 You do **not** need Authentik or another identity provider. The panel has its own local users.
 
 The formula opens no ports. Use your own firewall state, otherwise a later run of it may close them.
@@ -317,4 +320,5 @@ Set `enabled: true`, apply, and look at the groups of the policy.
 - Only with Authentik: block people who leave with
   [netbird.user_sync_authentik](states.md#netbirduser_sync_authentik).
 - Make a [backup](operations.md#back-up-the-panel-database) before people depend on the VPN.
+- A second gateway, an exit node or your own DNS: [topologies](topologies.md).
 - Read [security](security.md).
