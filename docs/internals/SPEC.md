@@ -190,7 +190,7 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
 
 ### 6.3 Ownership: what the script may touch
 
-- **REQ-P-10** Marker. Networks, resources, policies and name server entries created by the script get the text
+- **REQ-P-10** Marker. Networks, resources, policies, name server entries and exit nodes created by the script get the text
   from `managed_marker` (default `Managed by Salt`) at the end of their `description`.
   An object is *managed* if and only if its description ends with the marker.
 - **REQ-P-11** The script updates and deletes only managed objects. An object without the
@@ -201,7 +201,8 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   script takes it over: updates it to the desired state and adds the marker. A resource can be
   adopted only inside its own network.
 - **REQ-P-13** `absent` in pillar lists objects to delete by name whether managed or not
-  (`absent: {policies: [...], networks: [...], groups: [...], nameservers: [...]}`). Deleting a network deletes
+  (`absent: {policies: [...], networks: [...], groups: [...], nameservers: [...],
+  exit_nodes: [...]}`). Deleting a network deletes
   its resources and routers. Names that do not exist are not an error. A name cannot be both
   desired and absent.
 - **REQ-P-14** Groups have no description in the API, so they carry no marker. Rule: a group
@@ -209,8 +210,9 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   `absent`**. Groups created by the identity provider (`issued` is `jwt` or `integration`)
   are never created, changed or deleted, also not through `absent`; naming one is an error.
 - **REQ-P-15** Peers, users, setup keys, DNS settings (`/api/dns/settings`), DNS zones, posture
-  checks, the legacy `/api/routes` and every other object type not named in §6.5 are never
-  changed. Name server entries (`/api/dns/nameservers`) are managed, see REQ-P-53.
+  checks, the entries of the legacy `/api/routes` with another network than `0.0.0.0/0` and every
+  other object type not named in §6.5 are never changed. Name server entries
+  (`/api/dns/nameservers`, REQ-P-53) and exit nodes (`/api/routes`, REQ-P-50) are managed.
 - **REQ-P-16** The group `All` is built in: never created, changed or deleted. It may be
   referenced by name.
 - **REQ-P-17** Routers have no description, so they carry no marker. They belong to their
@@ -256,8 +258,8 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   `keep_out` (panel, gateways, identity provider) is not created; it is listed in the output
   as skipped. Reason: routing the panel or a gateway into its own tunnel breaks the VPN.
 - **REQ-P-26** Order of changes: create groups, then networks, routers, resources, then
-  policies, then name server entries, then account settings; deletions in reverse order (name
-  server entries, policies, resources, routers, networks, groups). A policy is never left pointing at a deleted group. Exception: a managed
+  policies, then name server entries, exit nodes, then account settings; deletions in reverse
+  order (exit nodes, name server entries, policies, resources, routers, networks, groups). A policy is never left pointing at a deleted group. Exception: a managed
   resource whose name moves to another network is deleted directly before it is created there,
   because the panel refuses the same name twice. It counts as one delete and one create. The
   same applies to any resource of a network listed in `absent`. If the name is held by another
@@ -289,6 +291,7 @@ Only these fields are compared and written. A field not listed is left as the pa
 | resource | network + `name` | `address`, `enabled`, `groups` (names), `description` |
 | policy | `name` | `description`, `enabled`, and its rules: `name`, `enabled`, `action`, `bidirectional`, `protocol`, `ports`, `port_ranges`, `sources`, `destinations` (group names) |
 | name server entry | `name` | `description`, `enabled`, the servers (address and port), `groups` (names), `domains`, `search_domains` |
+| exit node | `name` (`network_id` in the API) | `description`, `enabled`, `peer`, `groups` (names), and always `masquerade: true`, `skip_auto_apply: true` |
 | account settings | single | only the keys present under `settings` in pillar, including nested `extra` |
 
 - **REQ-P-30** Lists that are sets (group names, peer names, ports) are compared without
@@ -314,6 +317,22 @@ Only these fields are compared and written. A field not listed is left as the pa
   `local_auth_disabled`) and a key whose value is a list of group ids (`peer_expose_groups`,
   `ipv6_enabled_groups`, `extra.network_traffic_logs_groups`) are errors of validation.
 
+- **REQ-P-50** `exit_nodes`: a device through which people may send all their traffic. An entry has
+  `peer` (name of a registered device) and at least one group in `groups`; a name has at most 40
+  characters. It is written to `/api/routes` with the network `0.0.0.0/0`. Only the people in
+  `groups` are offered it, and `skip_auto_apply` is always true and not a key: nobody is switched
+  without choosing it. While the peer is not registered, the entry is skipped with a warning and
+  an existing one stays as it is.
+- **REQ-P-52** `enabled: false` on an exit node that was enabled, and its deletion, put a warning at
+  the beginning of the comment, also with `test=true`: people who use it go out directly, with
+  their own address, and are not told.
+- **REQ-P-55** An exit node whose peer is also a router of a network in pillar (by name or through
+  `peer_groups`) is an error, unless the entry says `shared_with_networks: true`. The message names
+  the price: its users reach the resources of that gateway past the policies.
+- **REQ-P-56** An exit node is deleted only through `absent`. A managed one that is not in pillar is
+  an error with this hint, also when the key `exit_nodes` is missing as a whole.
+- **REQ-P-57** If `/api/routes` does not answer as expected (it is an older part of the API and may
+  go away), the run stops before any change with a message that names it.
 - **REQ-P-53** `nameservers`: DNS servers that the panel gives to the clients. An entry has 1 to 3
   `servers`, each with either `peer` (name of a registered device) or `ip` (IPv4 or IPv6), and a
   `port` (default 53); at least one group in `groups`; optional `domains`. Without `domains` it
@@ -393,11 +412,17 @@ netbird:
           - peer: gw2.example.org
             port: 10053
         groups: [vpn-users]
+    exit_nodes:
+      internet-gw1:
+        peer: gw1.example.org
+        groups: [vpn-users]
+        shared_with_networks: true
     absent:
       networks: [old-network]
       policies: [old-policy]
       groups: [old-group]
       nameservers: [old-dns]
+      exit_nodes: [old-exit]
 ```
 
 Defaults: `enabled: true` for resources, routers, policies and rules; `masquerade: true`;

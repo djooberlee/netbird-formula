@@ -118,8 +118,14 @@ netbird:
             port: 10053
         groups: [vpn-users]
         domains: []                  # empty: for every name
+    exit_nodes:                      # all traffic through one server, when a person chooses it
+      internet-gw1:                  # the name people see, at most 40 characters
+        peer: gw1.example.org
+        groups: [vpn-users]          # who is offered it
+        shared_with_networks: true   # needed when the peer is also a gateway of networks
     absent:                          # deleted by name, also when not created by the formula
       networks: [old-network]
       policies: [old-policy]
       groups: [old-group]
       nameservers: [old-dns]
+      exit_nodes: [old-exit]     # the only way to delete an exit node

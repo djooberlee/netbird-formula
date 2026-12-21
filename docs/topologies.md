@@ -151,6 +151,18 @@ With an entry in *Network Routes* (`/api/routes`), not with a resource:
 | masquerade | on |
 | auto apply | **off** (`skip_auto_apply: true`) |
 
+With `netbird.panel`:
+
+```yaml
+netbird:
+  panel:
+    exit_nodes:
+      internet-gw1:
+        peer: gw1.example.org
+        groups: [vpn-users]
+        shared_with_networks: true   # only if gw1 is also a gateway of networks
+```
+
 Also needed: a policy from the group of the people to the gateway. Without any policy the client does not offer the
 exit node. One for ICMP was enough, and then **all** traffic through it was allowed.
 
@@ -187,8 +199,8 @@ Without `-a` the other networks are deselected too.
 | The node opens more than the internet | people also reach the **private networks** behind the server, and every server that has the address of the node in its whitelist | use separate servers for exit nodes, and put their addresses into no whitelist |
 
 In short: the exit node **fails open** when an administrator disables or deletes it (people go out directly
-and nobody notices), and **fails closed** when the server dies (traffic stops). Take the first case seriously: an
-exit node is removed on purpose only, never because it was left out of a list.
+and nobody notices), and **fails closed** when the server dies (traffic stops). Take the first case seriously: the
+formula therefore deletes an exit node only through `absent`, and warns when one is switched off.
 
 The protection against a failed server is a property of the routes, not a promise of NetBird. How Windows, macOS and
 phones behave is **not verified**.

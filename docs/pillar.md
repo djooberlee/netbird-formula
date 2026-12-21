@@ -109,6 +109,7 @@ identity provider: the script does not work with them.
 | `networks` | mapping | none | yes | see below | May be `{}`, but not while the panel still has managed networks. |
 | `policies` | mapping | none | yes | see below | May be `{}`. |
 | `nameservers` | mapping | empty | no | see below | DNS servers that the panel gives to the clients. |
+| `exit_nodes` | mapping | empty | no | see below | Devices through which people may send all their traffic. |
 | `absent` | mapping | empty | no | see below | Objects to delete by name. |
 
 An unknown key is an error, so a typing mistake cannot pass.
@@ -281,6 +282,21 @@ and the policies need. `<name>` has at most 40 characters.
 | `ip` | address | none | no, but `peer` or `ip` | `192.0.2.53` | IPv4 or IPv6 address of a server. |
 | `port` | 1 to 65535 | `53` | no | `10053` | On a gateway take another port than 53, [NetBird uses it](topologies.md#port-53-on-a-gateway-is-taken). |
 
+### `netbird:panel:exit_nodes:<name>`
+
+All traffic of a person through one server, see [exit nodes](topologies.md#exit-nodes-all-traffic-through-one-server).
+`<name>` is what people see in the client, at most 40 characters. Nobody is switched without choosing it.
+An exit node that leaves the pillar is an error; delete it with `absent`.
+
+| Key | Type | Default | Required | Example | Meaning |
+|---|---|---|---|---|---|
+| `peer` | name | none | yes | `gw1.example.org` | Name of the device in the panel. While it is not registered, the entry is skipped and stays as it is. |
+| `groups` | list of names | none | yes | `[vpn-users]` | Only people of these groups are offered it. They also need a policy to the device, any one will do. |
+| `shared_with_networks` | true or false | `false` | no | `true` | Must be `true` if the device is also a gateway of a network. Its users then reach every resource of that gateway, [past the policies](topologies.md#an-exit-node-on-a-gateway-of-networks). |
+| `enabled` | true or false | `true` | no | `true` | `false` sends people who use it out directly. |
+| `description` | text | `""` | no | `Office address` | The marker is added at its end. |
+| `adopt` | true or false | `false` | no | `true` | Take over an entry that was made by hand. |
+
 ### `netbird:panel:absent`
 
 Objects listed here are deleted also when they were made by hand. A name that does not exist is
@@ -292,6 +308,7 @@ fine, so the entry may stay. A name cannot be in `absent` and in the pillar at t
 | `policies` | list of names | `[]` | no | `[old-policy]` | |
 | `groups` | list of names | `[]` | no | `[old-group]` | The only way to delete a group. |
 | `nameservers` | list of names | `[]` | no | `[old-dns]` | |
+| `exit_nodes` | list of names | `[]` | no | `[old-exit]` | The only way to delete an exit node. People who use it go out directly. |
 
 ## Macro `resources_from_map`
 

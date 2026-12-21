@@ -68,7 +68,7 @@ Planning, pure functions (REQ-P-4, 10..18, 26, 30..32, 34, 35):
   `absent`: deleted;
 - a resource name held by a network listed in `absent`: deleted there, then created;
 - a router with a missing peer protects the other routers of its network from deletion;
-- deletions are ordered name servers, policies, resources, routers, networks, groups.
+- deletions are ordered exit nodes, name servers, policies, resources, routers, networks, groups.
 
 Guards (REQ-P-20..23, 27):
 
@@ -196,6 +196,11 @@ with an empty line is not done.
 - REQ-P-22: `test_req_p_22_absolute_limit`, `test_req_p_22_at_the_limit_is_allowed`, `test_req_p_22_percent`, `test_req_p_22_two_of_eleven_is_allowed`, `test_req_p_22_exactly_at_the_percentage_is_allowed`, `test_req_p_22_percent_is_ignored_for_ten_objects`, `test_req_p_22_percent_min_objects_from_pillar`, `test_req_p_22_one_policy_of_three`, `test_req_p_22_absolute_limit_for_few_objects`, `test_req_p_22_types_are_counted_separately`, `test_req_p_22_network_counts_with_its_content`, `test_req_p_22_absent_network_counts_with_its_content`, `test_req_p_22_rejects_percent_min_objects`
 - REQ-P-23: `test_req_p_23_zero_networks`, `test_req_p_23_empty_panel_is_fine`
 - REQ-P-24: `test_req_p_24_external_group_must_exist`, `test_req_p_24_accepts_base`, `test_req_p_24_defaults`, `test_req_p_24_accepts_address`, `test_req_p_24_rejects_address`, `test_req_p_24_accepts_group_all_and_external`, `test_req_p_24_rejects_schema_version`, `test_req_p_24_rejects_non_object`, `test_req_p_24_rejects_missing_section`, `test_req_p_24_rejects_bad_section`, `test_req_p_24_unknown_keys_everywhere`, `test_req_p_24_rejects_missing_resource_key`, `test_req_p_24_rejects_non_boolean`, `test_req_p_24_unknown_group`, `test_req_p_24_reports_all_errors_at_once`, `test_req_p_24_resource_names_unique_in_panel`, `test_req_p_24_rejects_router`, `test_req_p_24_rejects_duplicate_router`, `test_req_p_24_invalid_never_reaches_the_panel`
+- REQ-P-50 (`test_apply_exit_nodes.py`, also ownership and order for this type): `test_req_p_50_defaults`, `test_req_p_50_rejects`, `test_req_p_50_rejects_missing_key`, `test_req_p_50_name_has_at_most_40_characters`, `test_req_p_50_creates`, `test_req_p_50_each_field_gives_one_update`, `test_req_p_50_nobody_is_switched_without_asking`, `test_req_p_50_unregistered_peer`
+- REQ-P-52: `test_req_p_52_warning`
+- REQ-P-55: `test_req_p_55_gateway_of_a_network`, `test_req_p_55_group_filled_by_the_same_run`
+- REQ-P-56: `test_req_p_56_not_in_pillar_is_an_error`
+- REQ-P-57: `test_req_p_57_endpoint_is_gone`
 - REQ-P-53 (`test_apply_nameservers.py`, also ownership, order and guards for this type): `test_req_p_53_accepts_and_defaults`, `test_req_p_53_rejects`, `test_req_p_53_rejects_missing_key`, `test_req_p_53_name_has_at_most_40_characters`, `test_req_p_53_desired_and_absent`, `test_req_p_53_creates_with_the_addresses_of_the_peers`, `test_req_p_53_plan_writes_nothing`, `test_req_p_53_only_certain_domains`, `test_req_p_53_each_field_gives_one_update`, `test_req_p_53_new_address_of_a_gateway_is_followed`, `test_req_p_53_unregistered_peer_skips_the_entry`, `test_req_p_53_renamed_peer_leaves_the_entry_as_it_is`, `test_req_p_53_requests_only_name_servers_below_dns`
 - REQ-P-54: `test_req_p_54_one_server_for_every_name`, `test_req_p_54_no_warning`, `test_req_p_54_two_names_for_one_address`
 - REQ-P-29: `test_req_p_29_rejects_short_prefix`, `test_req_p_29_accepts_default_prefix`, `test_req_p_29_min_prefix_can_be_changed`, `test_req_p_29_zero_is_an_error_with_any_limit`, `test_req_p_29_rejects_bad_min_prefix`, `test_req_p_29_default`, `test_req_p_29_without_keep_out_never_reaches_the_panel`

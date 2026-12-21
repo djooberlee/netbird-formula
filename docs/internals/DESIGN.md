@@ -49,7 +49,7 @@ exit code; no work at import time).
 
 ```
 load desired.json -> validate (REQ-P-24) -> read token file
--> GET everything (groups, peers, networks, per network resources and routers, policies, name servers, accounts)
+-> GET everything (groups, peers, networks, per network resources and routers, policies, name servers, routes, accounts)
 -> build actual model (ids replaced by names) -> diff -> plan (ordered list of actions)
 -> guards (REQ-P-11..14, 22, 23, 25) -> plan: print and exit
                                      -> apply: execute actions in order, stop on first error
@@ -109,7 +109,9 @@ Notes:
 - `GET /users/current` refuses service users with 403: use the list. `last_used` is written at
   most once a minute, so with several tokens the newest `last_used` is ours, or nearly so; on
   a tie take the earlier expiry.
-- The legacy `/api/routes` is a different, older mechanism. Do not use it.
+- The legacy `/api/routes` is a different, older mechanism. Only exit nodes (`0.0.0.0/0`) use it,
+  because NetBird 0.85.1 has no other way. `PUT` resets what is missing: `metric`, `keep_route` and
+  `access_control_groups` are sent back as read.
 - `PUT /accounts/{id}` requires the complete `settings` object: a missing key is reset to its
   zero value, and a missing key inside a supplied `extra` too. Send back what `GET` returned
   with our keys replaced, without the two read-only keys and without `onboarding`.

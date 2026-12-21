@@ -45,7 +45,8 @@ changes nothing.
 the difference in the output and for runs by hand.
 
 **Changes in the panel.** Creates, changes and deletes groups, networks, routers, resources, policies,
-name server entries and account settings. Order: groups, networks, routers, resources, policies, name servers, settings; deletions in
+name server entries, exit nodes and account settings. Order: groups, networks, routers, resources, policies, name servers,
+exit nodes, settings; deletions in
 reverse order.
 
 **With `test=true`.** Sends only `GET` requests and lists what would be created, changed and deleted, at

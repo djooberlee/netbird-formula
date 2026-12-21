@@ -26,12 +26,14 @@ SCHEMA_VERSION = 1
 TIMEOUT = 60
 SHOWN_NAMES = 10
 NAME_LENGTH = 255
-NAMESERVER_NAME_LENGTH = 40
+SHORT_NAME_LENGTH = 40      # name server entries and exit nodes
+EXIT_NETWORK = "0.0.0.0/0"
 ALL = "All"
 DEFAULT_MARKER = "Managed by Salt"
 DEFAULT_LIMITS = {"max_delete": 25, "max_delete_percent": 20, "percent_min_objects": 10,
                   "allow_mass_delete": False, "token_warn_days": 30, "min_prefix": 8}
-TYPES = ("group", "network", "router", "resource", "policy", "nameserver", "settings")
+TYPES = ("group", "network", "router", "resource", "policy", "nameserver",
+         "exit node", "settings")
 
 SETTINGS = {
     "peer_login_expiration_enabled": bool, "peer_login_expiration": int,
@@ -169,7 +171,7 @@ def validate(desired):
     """Return (normalised desired state with all defaults, list of errors). REQ-P-24, 33..36"""
     check = Validator()
     optional = ("managed_marker", "limits", "keep_out", "settings", "external_groups", "absent",
-                "nameservers")
+                "nameservers", "exit_nodes")
     if isinstance(desired, dict) and "token" in desired:
         check.error("desired state", "key 'token' does not belong here, use --token-file")
         desired = {k: v for k, v in desired.items() if k != "token"}
@@ -193,6 +195,7 @@ def validate(desired):
         "settings": _settings(check, "settings", data.get("settings", {}), SETTINGS),
         "external_groups": check.strings("external_groups", data, "external_groups"),
         "groups": {}, "networks": {}, "policies": {}, "nameservers": {},
+        "exit_nodes": {},
     }
     for name, body in check.named("groups", data.get("groups", {})):
         where = "group %r" % name
@@ -212,6 +215,9 @@ def validate(desired):
     for name, body in check.named("nameservers", data.get("nameservers", {})):
         out["nameservers"][name] = _nameserver(check, name, body, known)
 
+    for name, body in check.named("exit_nodes", data.get("exit_nodes", {})):
+        out["exit_nodes"][name] = _exit_node(check, name, body, known)
+
     owners = collections.defaultdict(list)
     for name, network in out["networks"].items():
         for item in network["resources"]:
@@ -221,7 +227,7 @@ def validate(desired):
             check.error("resource %r" % name, "name is used more than once, in: %s"
                         % ", ".join(networks))
 
-    kinds = ("policies", "networks", "groups", "nameservers")
+    kinds = ("policies", "networks", "groups", "nameservers", "exit_nodes")
     absent = check.mapping("absent", data.get("absent", {}), kinds)
     out["absent"] = {}
     for kind in kinds:
@@ -386,11 +392,30 @@ def _policy(check, name, body, known):
     return out
 
 
+def _short_name(check, where, name):
+    if len(name) > SHORT_NAME_LENGTH:
+        check.error(where, "the name is longer than %d characters" % SHORT_NAME_LENGTH)
+
+
+def _exit_node(check, name, body, known):
+    """REQ-P-50"""
+    where = "exit node %r" % name
+    _short_name(check, where, name)
+    body = check.mapping(where, body, ("peer", "groups", "shared_with_networks", "enabled",
+                                       "description", "adopt"), ("peer", "groups"))
+    if "peer" in body:
+        check.name(where, body["peer"])
+    return {"peer": body.get("peer"), "groups": _groups(check, where, body, "groups", known, True),
+            "shared_with_networks": check.typed(where, body, "shared_with_networks", bool, False),
+            "enabled": check.typed(where, body, "enabled", bool, True),
+            "description": check.typed(where, body, "description", str, ""),
+            "adopt": check.typed(where, body, "adopt", bool, False)}
+
+
 def _nameserver(check, name, body, known):
     """REQ-P-53"""
     where = "name server entry %r" % name
-    if len(name) > NAMESERVER_NAME_LENGTH:
-        check.error(where, "the name is longer than %d characters" % NAMESERVER_NAME_LENGTH)
+    _short_name(check, where, name)
     body = check.mapping(where, body, ("servers", "groups", "domains", "search_domains", "enabled",
                                        "description", "adopt"), ("servers", "groups"))
     out = {"description": check.typed(where, body, "description", str, ""),
@@ -504,7 +529,7 @@ def read_panel(api):
     """REQ-P-21: everything is read before the first change."""
     raw = {"groups": api.get_list("/groups"), "peers": api.get_list("/peers"),
            "networks": api.get_list("/networks"), "policies": api.get_list("/policies"),
-           "nameservers": api.get_list("/dns/nameservers"),
+           "nameservers": api.get_list("/dns/nameservers"), "routes": api.get_list("/routes"),
            "resources": {}, "routers": {}}
     for network in raw["networks"]:
         path = "/networks/%s/" % quote(network["id"])
@@ -586,6 +611,13 @@ def normalise_actual(raw, marker):
             domains=set(field(item, "domains", list, [])),
             search_domains=field(item, "search_domains_enabled", bool),
             servers={(canonical_ip(s.get("ip")) or s.get("ip"), s.get("port")) for s in servers}))
+    # The other routes of this older part of the API are never touched (REQ-P-15).
+    out["exit_nodes"] = [dict(
+        common(dict(r, name=r.get("network_id"))), enabled=field(r, "enabled", bool),
+        peer=field(r, "peer", str, ""), groups=set(field(r, "groups", list, [])),
+        masquerade=field(r, "masquerade", bool), skip_auto_apply=r.get("skip_auto_apply"),
+        keep={k: r[k] for k in ("metric", "keep_route", "access_control_groups") if k in r})
+        for r in raw["routes"] if r.get("network") == EXIT_NETWORK]
     return out
 
 
@@ -636,6 +668,7 @@ def diff(desired, actual):
     networks = Index("network", actual["networks"], errors)
     policies = Index("policy", actual["policies"], errors)
     nameservers = Index("name server entry", actual["nameservers"], errors)
+    exit_nodes = Index("exit node", actual["exit_nodes"], errors)
 
     for network in actual["networks"]:
         plan.managed["network"] += network["managed"]
@@ -643,6 +676,7 @@ def diff(desired, actual):
         plan.managed["resource"] += sum(r["managed"] for r in network["resources"])
     plan.managed["policy"] = sum(p["managed"] for p in actual["policies"])
     plan.managed["nameserver"] = sum(n["managed"] for n in actual["nameservers"])
+    plan.managed["exit node"] = sum(n["managed"] for n in actual["exit_nodes"])
     plan.no_networks = not desired["networks"] and plan.managed["network"] > 0
 
     def may_take(kind, name, found, wanted):
@@ -654,6 +688,11 @@ def diff(desired, actual):
     def group_ids(names):
         """Comparable ids; a group that does not exist yet equals nothing in the panel."""
         return {(groups.get(n) or {"id": ("new", n)})["id"] for n in names}
+
+    def member(peer, group):
+        """Is this peer in the group, now or after this run?"""
+        return (peer["id"] in (groups.get(group) or {"peers": []})["peers"]
+                or peer["name"] in (desired["groups"].get(group, {}).get("peers") or []))
 
     # groups
     for name in desired["external_groups"] + [ALL]:
@@ -814,12 +853,54 @@ def diff(desired, actual):
               or any(found[k] != wanted[k] for k in ("enabled", "search_domains"))):
             plan.add("update", "nameserver", name, found["id"], body=body)
 
+    # exit nodes (REQ-P-50 to 56)
+    goes_direct = ("exit node %r is switched off or deleted: people who use it go out directly, "
+                   "with their own address")
+    for name, wanted in sorted(desired["exit_nodes"].items()):
+        found, peer = exit_nodes.get(name), peers.get(wanted["peer"])
+        if found:
+            may_take("exit node", name, found, wanted)
+        if not peer:
+            plan.notes.append("exit node %r: peer %r is not registered, skipped"
+                              % (name, wanted["peer"]))
+            continue
+        for network, content in sorted(desired["networks"].items()):
+            if not wanted["shared_with_networks"] and any(
+                    r["peer"] == peer["name"] or any(member(peer, g) for g in r["peer_groups"])
+                    for r in content["routers"]):
+                errors.append("exit node %r: its peer is a gateway of network %r, so its users "
+                              "reach the resources there past the policies; set "
+                              "shared_with_networks: true if you want this" % (name, network))
+        body = {"network_id": name, "network": EXIT_NETWORK, "peer": peer["id"],
+                "description": describe(wanted["description"], marker), "metric": 9999,
+                "keep_route": False, "masquerade": True, "skip_auto_apply": True,
+                "enabled": wanted["enabled"], "groups": wanted["groups"]}
+        if not found:
+            plan.add("create", "exit node", name, body=body)
+            continue
+        if found["enabled"] and not wanted["enabled"]:
+            plan.warnings.append(goes_direct % name)
+        if (found["groups"] != group_ids(wanted["groups"])
+                or any(found[k] != body[k] for k in ("description", "peer", "enabled", "masquerade",
+                                                     "skip_auto_apply"))):
+            plan.add("update", "exit node", name, found["id"], body=dict(body, **found["keep"]))
+
     # settings
     new = _merged_settings(actual["settings"], desired["settings"])
     if new is not None:
         plan.add("update", "settings", "account", actual["account_id"], body=new)
 
     # deletes, in reverse order
+    for item in sorted(actual["exit_nodes"], key=lambda n: n["name"]):
+        if item["name"] in absent["exit_nodes"]:
+            exit_nodes.get(item["name"])
+            if item["enabled"]:
+                plan.warnings.append(goes_direct % item["name"])
+            plan.add("delete", "exit node", item["name"], item["id"],
+                     managed={"exit node": int(item["managed"])})
+        elif item["managed"] and item["name"] not in desired["exit_nodes"]:
+            errors.append("exit node %r is not in the pillar; to delete it, list it in absent"
+                          % item["name"])
     for item in sorted(actual["nameservers"], key=lambda n: n["name"]):
         if item["name"] in absent["nameservers"]:
             nameservers.get(item["name"])
@@ -1004,11 +1085,11 @@ class Executor:
             path = "/networks/%s/%ss" % (quote(network), kind)
         else:
             path = {"group": "/groups", "network": "/networks", "policy": "/policies",
-                    "nameserver": "/dns/nameservers"}[kind]
+                    "nameserver": "/dns/nameservers", "exit node": "/routes"}[kind]
         if action.op == "delete":
             self.api.request("DELETE", "%s/%s" % (path, quote(action.id)))
             return
-        if kind in ("resource", "nameserver"):
+        if kind in ("resource", "nameserver", "exit node"):
             body = dict(body, groups=self.group_ids(body["groups"]))
         elif kind == "router":
             body = dict(body, peer_groups=self.group_ids(body["peer_groups"]))

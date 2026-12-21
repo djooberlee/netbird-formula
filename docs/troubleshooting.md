@@ -71,7 +71,7 @@ run are listed together. The panel was not asked yet.
 | `<kind> '<name>' is also desired` | the same name in `absent` and in the pillar | decide for one |
 | `needs either peer or peer_groups` | a router has both or none | keep one |
 | `is listed more than once` | the same router twice | remove one |
-| `the name is longer than <number> characters` | the panel allows only short names for name server entries | shorten it |
+| `the name is longer than <number> characters` | the panel allows only short names for name server entries and exit nodes | shorten it |
 | `must have 1 to 3 servers, not <number>` | limit of the panel | make a second entry for other domains, or remove a server |
 | `needs either peer or ip` | a name server has both or none | keep one |
 | `'<address>' is not an IP address` | `ip` of a name server holds a name or a network | write the address, or use `peer` |
@@ -100,6 +100,8 @@ The panel was read, nothing was changed.
 | `group '<name>' does not exist in the panel` | a group of `external_groups` is missing | create it, or wait until the identity provider has sent it |
 | `group '<name>' comes from the identity provider; list it in external_groups` | such a group cannot be managed here | move it from `groups` to `external_groups` |
 | `group '<name>' comes from the identity provider and cannot be deleted` | it is in `absent` | remove it from there |
+| `exit node '<name>': its peer is a gateway of network '<network>', so its users reach the resources there past the policies; set shared_with_networks: true if you want this` | see [the price](topologies.md#an-exit-node-on-a-gateway-of-networks) | set the key, or take a server that is no gateway |
+| `exit node '<name>' is not in the pillar; to delete it, list it in absent` | deleting it would send its users out directly, so it is never done silently | put it back, or list it in `absent:exit_nodes` |
 | `policy '<name>' has no rules in pillar and does not exist in the panel` | `adopt: true` without `rules`, but there is nothing to take over | check the name, or add the rule |
 | `policy '<name>' has <number> rules in the panel, only one is supported` | somebody added a rule by hand | split it into several policies in the dashboard |
 | `network '<name>' left the pillar but holds unmanaged resources (<names>); list it in absent to delete them too` | deleting the network would also delete what was made by hand | move these resources, or list the network in `absent` |
@@ -177,6 +179,8 @@ The run was successful. The notes are at the end of the comment, a warning is at
 | `router <name>: the peer is not registered, skipped` | the gateway is not in the panel yet, or has another name | register it, then run again; better use `peer_groups` |
 | `group '<name>': peer '<name>' is not registered, left out` | the same for a device in `peers` | the same |
 | `name server entry '<name>': peer '<name>' is not registered, skipped` | the device is not in the panel, or has another name. The entry is not created, an existing one stays as it is | register it, or correct the name |
+| `exit node '<name>': peer '<name>' is not registered, skipped` | the same for an exit node | the same |
+| `WARNING: exit node '<name>' is switched off or deleted: people who use it go out directly, with their own address.` | the client does not tell them | tell them before you apply |
 | `WARNING: name server entry '<name>' has only one server: if it fails, its clients have no DNS.` | the entry answers for every name and has no second server | add a server on another gateway, or limit the entry with `domains` |
 | `WARNING: the API token expires in <number> days.` | renew it by hand | [replace it](operations.md#replace-the-api-token) |
 | `the expiry date of the token could not be read` | there will be no warning before it expires | note the date yourself |

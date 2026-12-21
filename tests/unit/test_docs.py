@@ -105,7 +105,8 @@ SPOTS = ((r"desired state", "netbird:panel"), (r"limits", "netbird:panel:limits"
          (r"policy '.*' rule", "netbird:panel:policies:<name>:rules[]"),
          (r"policy '.*' rule port_ranges", "netbird:panel:policies:<name>:rules[]:port_ranges[]"),
          (r"name server entry '[^']*'", "netbird:panel:nameservers:<name>"),
-         (r"name server entry '.*' server \d+", "netbird:panel:nameservers:<name>:servers[]"))
+         (r"name server entry '.*' server \d+", "netbird:panel:nameservers:<name>:servers[]"),
+         (r"exit node '[^']*'", "netbird:panel:exit_nodes:<name>"))
 
 
 def keys_of_validator():
@@ -133,7 +134,7 @@ def keys_of_example():
 
     def walk(value, path):
         if isinstance(value, dict):
-            named = re.fullmatch(r"netbird:panel:(groups|networks|policies|nameservers)", path)
+            named = re.fullmatch(r"netbird:panel:(groups|networks|policies|nameservers|exit_nodes)", path)
             for key, inner in value.items():
                 inner_path = path + ":" + ("<name>" if named else key)
                 if not named:
@@ -159,7 +160,8 @@ def defaults_of_validator():
         "networks": {"n": {"routers": [{"peer": "p"}], "resources": [
             {"name": "r", "address": "192.0.2.1", "groups": ["g"]}]}},
         "policies": {"p": {"rules": [rule]}},
-        "nameservers": {"d": {"servers": [{"ip": "192.0.2.1"}], "groups": ["g"]}}})
+        "nameservers": {"d": {"servers": [{"ip": "192.0.2.1"}], "groups": ["g"]}},
+        "exit_nodes": {"e": {"peer": "p", "groups": ["g"]}}})
     assert not errors
     network, policy, dns = out["networks"]["n"], out["policies"]["p"], out["nameservers"]["d"]
     found = {"netbird:panel": {"managed_marker": out["managed_marker"],
@@ -175,6 +177,8 @@ def defaults_of_validator():
              "netbird:panel:policies:<name>:rules[]": {"enabled": policy["rule"]["enabled"]},
              "netbird:panel:nameservers:<name>": {
                  k: dns[k] for k in ("domains", "search_domains", "enabled", "description", "adopt")},
+             "netbird:panel:exit_nodes:<name>": {
+                 k: v for k, v in out["exit_nodes"]["e"].items() if k not in ("peer", "groups")},
              "netbird:panel:nameservers:<name>:servers[]": {"port": dns["servers"][0]["port"]}}
     return {path + ":" + key: value for path, keys in found.items() for key, value in keys.items()}
 
@@ -239,7 +243,7 @@ NOT_MESSAGES = {
     # where in the pillar an error is
     "desired state", "group %r", "network %r", "%s router %d", "%s resource %d", "%s resource %r",
     "resource %r", "policy %r", " rule", " port_ranges",
-    "name server entry", "name server entry %r", "%s server %d",
+    "exit node", "exit node %r", "name server entry", "name server entry %r", "%s server %d",
 }
 
 

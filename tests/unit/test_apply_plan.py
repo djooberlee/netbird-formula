@@ -465,7 +465,7 @@ def test_pure_functions_do_not_need_http(desired):
     raw = {"groups": [{"id": "g0", "name": "All", "issued": "api", "peers": None,
                        "resources": None}],
            "peers": [], "networks": [], "resources": {}, "routers": {}, "policies": [],
-           "nameservers": [], "account": {"id": "a", "settings": {}}}
+           "nameservers": [], "routes": [], "account": {"id": "a", "settings": {}}}
     wanted, errors = na.validate(desired)
     assert errors == []
     plan = na.diff(wanted, na.normalise_actual(raw, MARK))

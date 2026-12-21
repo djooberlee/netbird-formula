@@ -76,7 +76,7 @@ class FakeNetbird:
         self.instance_failures = 0  # so many answers of /api/instance are 502
         self.groups, self.peers, self.networks = {}, {}, {}
         self.resources, self.routers, self.policies = {}, {}, {}
-        self.nameservers = {}
+        self.nameservers, self.routes = {}, {}
         self.settings = copy.deepcopy(DEFAULT_SETTINGS)
         self.users = [{"id": "svc|1", "name": "salt", "is_current": True, "is_service_user": True,
                        "role": "admin", "email": "", "auto_groups": [], "is_blocked": False}]
@@ -100,6 +100,15 @@ class FakeNetbird:
         pid = self.new_id("p")
         self.peers[pid] = {"id": pid, "name": name, "ip": ip or "100.64.0.%d" % len(self.peers)}
         return pid
+
+    def add_route(self, name, peer, groups, network="0.0.0.0/0", description="", **fields):
+        rid = self.new_id("rt")
+        self.routes[rid] = dict({
+            "id": rid, "network_id": name, "network": network, "description": description,
+            "peer": peer, "groups": list(groups), "enabled": True, "masquerade": True,
+            "metric": 9999, "keep_route": False, "skip_auto_apply": True, "domains": None,
+            "network_type": "IPv4"}, **fields)
+        return rid
 
     def add_nameserver(self, name, servers, groups, description="", domains=(), enabled=True,
                        search=False):
@@ -305,7 +314,8 @@ class FakeNetbird:
                   or any(gid in x["peer_groups"] for x in self.routers.values())
                   or any(gid in r["sources"] + r["destinations"]
                          for p in self.policies.values() for r in p["rules"])
-                  or any(gid in n["groups"] for n in self.nameservers.values()))
+                  or any(gid in n["groups"] for n in self.nameservers.values())
+                  or any(gid in r["groups"] for r in self.routes.values()))
         if linked:
             raise Reject(400, "group has been linked")
         del self.groups[gid]
@@ -424,6 +434,30 @@ class FakeNetbird:
         nid = own or self.new_id("ns")
         self.nameservers[nid] = dict(body, id=nid)
         return self.nameservers[nid]
+
+    def do_routes(self, method, rest, body):
+        if method == "GET":
+            return list(self.routes.values())
+        if method == "DELETE":
+            del self.routes[rest[0]]
+            return {}
+        for key in ("network_id", "description", "enabled", "metric", "masquerade", "groups",
+                    "keep_route", "network"):
+            assert key in body, key
+        assert "domains" not in body and "peer_groups" not in body
+        own = rest[0] if rest else None
+        if not 1 <= len(body["network_id"]) <= 40:
+            raise Reject(422, "identifier should be between 1 and 40 characters")
+        if body["peer"] not in self.peers:
+            raise Reject(422, "peer with ID %s not found" % body["peer"])
+        if not body["groups"] or any(g not in self.groups for g in body["groups"]):
+            raise Reject(422, "group id not found")
+        fields = {k: v for k, v in body.items() if k not in ("network_id", "peer", "groups")}
+        fields.setdefault("skip_auto_apply", False)
+        rid = self.add_route(body["network_id"], body["peer"], body["groups"], **fields)
+        if own:
+            self.routes[own] = dict(self.routes.pop(rid), id=own)
+        return self.routes[own or rid]
 
     # --- HTTP ---
 
