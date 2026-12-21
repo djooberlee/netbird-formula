@@ -205,6 +205,22 @@ formula therefore deletes an exit node only through `absent`, and warns when one
 The protection against a failed server is a property of the routes, not a promise of NetBird. How Windows, macOS and
 phones behave is **not verified**.
 
+### Only IPv4 on the way out
+
+If the server has IPv6 and forwards it, sites that have IPv6 see the **IPv6 address of the server**. A whitelist with its
+IPv4 address then does not match. To let out IPv4 only, refuse IPv6 on the server, in the firewall of the host:
+
+```text
+-I ufw6-before-forward -i wt0 -j REJECT --reject-with icmp6-no-route
+-I ufw6-before-forward -i wt0 -p tcp -j REJECT --reject-with tcp-reset
+```
+
+(for ufw in the filter table of `/etc/ufw/before6.rules`; the formula does not manage the firewall.) The IPv6 of the
+client still goes into the tunnel, so its own address does not leak. The refusal comes at once and the browser takes
+IPv4. Tried in containers: an IPv6-only request failed in a millisecond, a site with both answered over IPv4 and saw
+the IPv4 address of the server. Do not drop the packets silently, the browser would wait. Do not switch IPv6 off
+in the client: whether its own IPv6 then goes out directly is not verified.
+
 ### An exit node on a gateway of networks
 
 Sometimes the exit node must be a server that is already a gateway of networks, for example because sites already

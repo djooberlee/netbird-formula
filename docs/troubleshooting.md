@@ -206,7 +206,7 @@ The run was successful. The notes are at the end of the comment, a warning is at
 | `the management URL is <url>` | the client did not take the address | run again |
 | `not applied: <setting>` | the client did not take a setting | run again; check the version of the client |
 | `the identity of the client has changed` | it is a new device for the panel, with a new address | check groups and whitelists |
-| `netbird down failed: <reason>` | nothing was changed yet | look at `systemctl status netbird` |
+| `the client did not stop, it may be NOT CONNECTED; netbird down failed: <reason>` | the client neither stopped nor went on for 3 minutes; the setting was not changed | look at `netbird status` and `systemctl status netbird`, then apply the state again: it connects a stopped client |
 | `netbird <command> did not finish in <number> seconds` | the client hangs, often because the panel does not answer | check the panel, then `systemctl restart netbird` |
 | `the client has no clear state after <number> seconds: <state>` | it is still connecting | check the way to the panel |
 | `the client does not answer: <reason>` | the service is not running | look at `systemctl status netbird` |

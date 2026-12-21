@@ -529,7 +529,10 @@ The NetBird client package and its registration in the panel as a routing peer.
   `netbird up`. There is no other way: on a connected client `netbird up` ignores new flags,
   prints "Already connected" and exits with 0. The users of the gateway lose it for some
   seconds. A lost SSH connection must not stop the script between the two commands, because
-  Salt may reach the host through this very gateway.
+  Salt may reach the host through this very gateway. With hundreds of resources `netbird down` can
+  give up with an error while the client is still stopping (78 seconds seen with 650): the script
+  then waits until the client has stopped and goes on with `netbird up`, so that the gateway is not
+  left down. Only a client that does not stop is an error, and the message says so.
 - **REQ-W-6** `test=true` reports whether registration or a settings change would happen and
   does nothing.
 - **REQ-W-7** The service `netbird` is enabled and running.

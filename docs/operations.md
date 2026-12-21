@@ -64,7 +64,8 @@ seconds.
 **6. Gateways.** Set `management_url`, `version` and the three settings as they are now. The test run may
 show the package hold, the sysctl file and the script. On the very first run it cannot say more than that the
 client will be installed, then registered if it is not yet; a registered client is never registered again.
-Compare the settings before you apply: if one differs, the users are disconnected for some seconds.
+Compare the settings before you apply: if one differs, the users are disconnected for some seconds, with
+hundreds of resources for one to three minutes.
 
 **7. Objects in the panel.** The first run of `netbird.panel` leaves everything alone that was made by hand. For
 objects of the same name see [take over an existing object](#take-over-an-existing-object).

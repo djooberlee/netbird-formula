@@ -28,11 +28,14 @@ def flag(name):
         if a.startswith(name + "="): return a.split("=", 1)[1]
 if args[:1] == ["status"]:
     if state["status"] == "dead": sys.exit("failed to connect to daemon error: context deadline exceeded")
+    if state.get("idle_after"):
+        state["idle_after"] -= 1; state["status"] = "Connecting" if state["idle_after"] else "Idle"; save()
     if state.get("ready_after"):
         state["ready_after"] -= 1; save(); print(json.dumps({"daemonStatus": "Connecting", "profileName": "default"})); sys.exit()
     print(json.dumps({"daemonStatus": state["status"], "profileName": state.get("profile", "default")})); sys.exit()
 if args[:1] == ["down"]:
     if state.get("down_fails"): sys.exit("down failed")
+    if state.get("slow_down"): state["status"] = "Connecting"; state["idle_after"] = 3; save(); sys.exit("Error: DeadlineExceeded")
     state["status"] = "Idle"; save(); print("Disconnected"); sys.exit()
 assert args[0] == "up", args
 if state["status"] == "Connected": print("Already connected"); sys.exit()
@@ -94,6 +97,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", "%s:%s" % (tmp_path, os.environ["PATH"]))
     monkeypatch.setattr(gateway, "CONFIG", str(tmp_path / "default.json"))
     monkeypatch.setattr(gateway, "STATUS_WAIT", 1.0)
+    monkeypatch.setattr(gateway, "DOWN_WAIT", 1.0, raising=False)
     monkeypatch.setattr(gateway, "POLL", 0.01)
     found = Host(tmp_path)
     found.key_file.write_text(KEY + "\n")
@@ -208,6 +212,16 @@ def test_req_w_5_down_fails(run, host):
     host.set("Connected", down_fails=True)
     code, answer = run("apply", port="51821")
     assert code == 1 and host.status == "Connected" and [c[0] for c in host.calls()] == ["down"]
+    assert "did not stop" in answer["comment"] and "down failed" in answer["comment"]
+
+
+def test_req_w_5_slow_down_goes_on_with_up(run, host):
+    """Seen with 650 resources: `down` gives up, the client stops later."""
+    host.set("Connected", slow_down=True)
+    code, answer = run("apply", port="51821")
+    assert code == 0 and answer["changed"] is True, answer
+    assert [c[0] for c in host.calls()] == ["down", "up"]
+    assert host.status == "Connected" and host.config["WgPort"] == 51821
 
 
 def test_req_w_5_lost_ssh_does_not_stop_the_script(run, host, monkeypatch):

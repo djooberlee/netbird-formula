@@ -238,7 +238,7 @@ with an empty line is not done.
 - REQ-W-3: `test_req_w_3_nothing_to_do`, `test_req_w_3_one_setting_differs`, `test_req_w_3_stopped_client_is_connected_again`, `test_req_w_3_options`
 - REQ-W-10: `test_req_w_10_resolver_address`, `test_req_w_10_without_the_key_it_is_left_alone`, `test_req_w_10_not_applied_is_a_failure`, `test_req_w_10_rejects`, `test_req_w_10_resolver_address_is_optional`
 - REQ-W-4: `test_req_w_4_forwarding`
-- REQ-W-5: `test_req_w_5_up_fails_once_after_down`, `test_req_w_5_up_keeps_failing_after_down`, `test_req_w_5_down_fails`, `test_req_w_5_lost_ssh_does_not_stop_the_script`, `test_req_w_5_never_deregisters`, `test_req_w_5_no_dangerous_command`
+- REQ-W-5: `test_req_w_5_up_fails_once_after_down`, `test_req_w_5_up_keeps_failing_after_down`, `test_req_w_5_down_fails`, `test_req_w_5_slow_down_goes_on_with_up`, `test_req_w_5_lost_ssh_does_not_stop_the_script`, `test_req_w_5_never_deregisters`, `test_req_w_5_no_dangerous_command`
 - REQ-W-6: `test_req_w_6_plan_when_the_client_is_not_installed`, `test_req_w_6_first_test_run`
 - REQ-W-7: `test_req_w_7_service`
 - REQ-W-8: `test_req_w_8_another_panel`, `test_req_w_8_registered_in_the_cloud`, `test_req_w_8_other_scheme_or_port_is_another_panel`

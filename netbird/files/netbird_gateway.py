@@ -26,6 +26,7 @@ PROFILE = "default"
 CLOUD = "https://api.netbird.io:443"    # in the configuration of a fresh package
 COMMAND_LIMIT = 60
 STATUS_WAIT = 60
+DOWN_WAIT = 180      # a client with hundreds of resources needs more than a minute to stop
 POLL = 1
 NOT_REGISTERED = ("NeedsLogin", "LoginFailed", "SessionExpired")
 CONFIG_KEYS = (("wireguard_port", "WgPort", int), ("disable_dns", "DisableDNS", bool),
@@ -82,9 +83,9 @@ def read_status():
     return status, status
 
 
-def wait_for(wanted=None):
+def wait_for(wanted=None, limit=None):
     """Wait for the wanted state, or for any state that is not a transition."""
-    end = time.monotonic() + STATUS_WAIT
+    end = time.monotonic() + (limit or STATUS_WAIT)
     while True:
         status, text = read_status()
         if status == wanted or (wanted is None and status not in (None, "Connecting")):
@@ -188,8 +189,9 @@ def apply(action, wanted, before, key_file):
     else:
         if action == "change":
             code, _, text = netbird("down")
-            if code:
-                raise GatewayError("netbird down failed: %s" % text)
+            if code and wait_for("Idle", DOWN_WAIT)[0] != "Idle":
+                raise GatewayError("the client did not stop, it may be NOT CONNECTED; netbird down "
+                                   "failed: %s" % text, changed=True)
         code, _, text = netbird(*up_arguments(wanted))
         if code:    # the gateway is down now, so try once more
             code, _, text = netbird(*up_arguments(wanted))
