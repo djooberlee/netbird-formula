@@ -76,6 +76,7 @@ class FakeNetbird:
         self.instance_failures = 0  # so many answers of /api/instance are 502
         self.groups, self.peers, self.networks = {}, {}, {}
         self.resources, self.routers, self.policies = {}, {}, {}
+        self.nameservers = {}
         self.settings = copy.deepcopy(DEFAULT_SETTINGS)
         self.users = [{"id": "svc|1", "name": "salt", "is_current": True, "is_service_user": True,
                        "role": "admin", "email": "", "auto_groups": [], "is_blocked": False}]
@@ -95,10 +96,20 @@ class FakeNetbird:
                             "resources": list(resources)}
         return gid
 
-    def add_peer(self, name):
+    def add_peer(self, name, ip=None):
         pid = self.new_id("p")
-        self.peers[pid] = {"id": pid, "name": name}
+        self.peers[pid] = {"id": pid, "name": name, "ip": ip or "100.64.0.%d" % len(self.peers)}
         return pid
+
+    def add_nameserver(self, name, servers, groups, description="", domains=(), enabled=True,
+                       search=False):
+        nid = self.new_id("ns")
+        self.nameservers[nid] = {
+            "id": nid, "name": name, "description": description, "enabled": enabled,
+            "nameservers": [{"ip": ip, "ns_type": "udp", "port": port} for ip, port in servers],
+            "groups": list(groups), "primary": not domains, "domains": list(domains) or None,
+            "search_domains_enabled": search}
+        return nid
 
     def add_user(self, uid, email, **fields):
         user = {"id": uid, "email": email, "name": uid, "role": "user", "auto_groups": ["g1"],
@@ -293,7 +304,8 @@ class FakeNetbird:
         linked = (group["resources"]
                   or any(gid in x["peer_groups"] for x in self.routers.values())
                   or any(gid in r["sources"] + r["destinations"]
-                         for p in self.policies.values() for r in p["rules"]))
+                         for p in self.policies.values() for r in p["rules"])
+                  or any(gid in n["groups"] for n in self.nameservers.values()))
         if linked:
             raise Reject(400, "group has been linked")
         del self.groups[gid]
@@ -383,6 +395,35 @@ class FakeNetbird:
                               "description": body.get("description", ""), "rules": rules,
                               "source_posture_checks": body.get("source_posture_checks") or []}
         return self.show_policy(self.policies[pid])
+
+    def do_dns(self, method, rest, body):
+        assert rest[0] == "nameservers", "other DNS objects are not touched by the formula"
+        if method == "GET":
+            return list(self.nameservers.values())
+        if method == "DELETE":
+            del self.nameservers[rest[1]]
+            return {}
+        assert set(body) == {"name", "description", "nameservers", "enabled", "groups", "primary",
+                             "domains", "search_domains_enabled"}, body
+        own = rest[1] if len(rest) > 1 else None
+        if not 1 <= len(body["name"]) <= 40:
+            raise Reject(422, "nameserver group name should be between 1 and 40")
+        if any(n["name"] == body["name"] and n["id"] != own for n in self.nameservers.values()):
+            raise Reject(422, "nameserver group with name %s already exist" % body["name"])
+        if body["primary"] == bool(body["domains"]) or (
+                body["primary"] and body["search_domains_enabled"]):
+            raise Reject(422, "nameserver group primary status is wrong")
+        if any(d.startswith("*.") for d in body["domains"]):
+            raise Reject(422, "wildcards not allowed")
+        if not 1 <= len(body["nameservers"]) <= 3:
+            raise Reject(422, "the list of nameservers should be 1 or 3")
+        if not body["groups"] or any(g not in self.groups for g in body["groups"]):
+            raise Reject(422, "group id not found")
+        assert all(set(s) == {"ip", "port", "ns_type"} and s["ns_type"] == "udp"
+                   for s in body["nameservers"])
+        nid = own or self.new_id("ns")
+        self.nameservers[nid] = dict(body, id=nid)
+        return self.nameservers[nid]
 
     # --- HTTP ---
 

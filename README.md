@@ -8,7 +8,7 @@ the gateways, the access rules and the list of servers. Salt makes the installat
 | State | Host | What it manages |
 |---|---|---|
 | `netbird.server` | panel | the panel: Docker Compose with Traefik, dashboard and the combined NetBird server |
-| `netbird.panel` | panel | groups, networks, resources, routers, policies and account settings, through the REST API |
+| `netbird.panel` | panel | groups, networks, resources, routers, policies, DNS servers for clients and account settings, through the REST API |
 | `netbird.gateway` | gateways | the NetBird client as a gateway |
 | `netbird.user_sync_authentik` | panel | optional, only with Authentik: a timer that blocks NetBird users who lost access there |
 

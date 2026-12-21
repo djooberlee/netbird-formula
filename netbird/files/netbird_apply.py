@@ -26,11 +26,12 @@ SCHEMA_VERSION = 1
 TIMEOUT = 60
 SHOWN_NAMES = 10
 NAME_LENGTH = 255
+NAMESERVER_NAME_LENGTH = 40
 ALL = "All"
 DEFAULT_MARKER = "Managed by Salt"
 DEFAULT_LIMITS = {"max_delete": 25, "max_delete_percent": 20, "percent_min_objects": 10,
                   "allow_mass_delete": False, "token_warn_days": 30, "min_prefix": 8}
-TYPES = ("group", "network", "router", "resource", "policy", "settings")
+TYPES = ("group", "network", "router", "resource", "policy", "nameserver", "settings")
 
 SETTINGS = {
     "peer_login_expiration_enabled": bool, "peer_login_expiration": int,
@@ -91,6 +92,14 @@ def canonical_address(text):
     if len(text) > 253 or not DOMAIN.fullmatch(text) or text.split(".")[-1].isdigit():
         return None
     return text
+
+
+def canonical_ip(text):
+    """One IPv4 or IPv6 address as the panel stores it, or None when it is not valid."""
+    try:
+        return str(ipaddress.ip_address(text)) if isinstance(text, str) else None
+    except ValueError:
+        return None
 
 
 class Validator:
@@ -159,7 +168,8 @@ class Validator:
 def validate(desired):
     """Return (normalised desired state with all defaults, list of errors). REQ-P-24, 33..36"""
     check = Validator()
-    optional = ("managed_marker", "limits", "keep_out", "settings", "external_groups", "absent")
+    optional = ("managed_marker", "limits", "keep_out", "settings", "external_groups", "absent",
+                "nameservers")
     if isinstance(desired, dict) and "token" in desired:
         check.error("desired state", "key 'token' does not belong here, use --token-file")
         desired = {k: v for k, v in desired.items() if k != "token"}
@@ -182,7 +192,7 @@ def validate(desired):
         "keep_out": _keep_out(check, data),
         "settings": _settings(check, "settings", data.get("settings", {}), SETTINGS),
         "external_groups": check.strings("external_groups", data, "external_groups"),
-        "groups": {}, "networks": {}, "policies": {},
+        "groups": {}, "networks": {}, "policies": {}, "nameservers": {},
     }
     for name, body in check.named("groups", data.get("groups", {})):
         where = "group %r" % name
@@ -199,6 +209,8 @@ def validate(desired):
         out["networks"][name] = _network(check, name, body, known, out["limits"]["min_prefix"])
     for name, body in check.named("policies", data.get("policies", {})):
         out["policies"][name] = _policy(check, name, body, known)
+    for name, body in check.named("nameservers", data.get("nameservers", {})):
+        out["nameservers"][name] = _nameserver(check, name, body, known)
 
     owners = collections.defaultdict(list)
     for name, network in out["networks"].items():
@@ -209,9 +221,10 @@ def validate(desired):
             check.error("resource %r" % name, "name is used more than once, in: %s"
                         % ", ".join(networks))
 
-    absent = check.mapping("absent", data.get("absent", {}), ("policies", "networks", "groups"))
+    kinds = ("policies", "networks", "groups", "nameservers")
+    absent = check.mapping("absent", data.get("absent", {}), kinds)
     out["absent"] = {}
-    for kind in ("policies", "networks", "groups"):
+    for kind in kinds:
         out["absent"][kind] = check.strings("absent", absent, kind)
         for name in out["absent"][kind]:
             if name in out[kind] or (kind == "groups" and name in out["external_groups"]):
@@ -373,6 +386,49 @@ def _policy(check, name, body, known):
     return out
 
 
+def _nameserver(check, name, body, known):
+    """REQ-P-53"""
+    where = "name server entry %r" % name
+    if len(name) > NAMESERVER_NAME_LENGTH:
+        check.error(where, "the name is longer than %d characters" % NAMESERVER_NAME_LENGTH)
+    body = check.mapping(where, body, ("servers", "groups", "domains", "search_domains", "enabled",
+                                       "description", "adopt"), ("servers", "groups"))
+    out = {"description": check.typed(where, body, "description", str, ""),
+           "enabled": check.typed(where, body, "enabled", bool, True),
+           "adopt": check.typed(where, body, "adopt", bool, False),
+           "groups": _groups(check, where, body, "groups", known, True),
+           "domains": check.strings(where, body, "domains"),
+           "search_domains": check.typed(where, body, "search_domains", bool, False),
+           "servers": []}
+    for domain in out["domains"]:
+        if domain.startswith("*.") or "/" in domain or canonical_address(domain) != domain:
+            check.error(where, "%r is not a lower-case domain without a wildcard" % domain)
+    if out["search_domains"] and not out["domains"]:
+        check.error(where, "search_domains needs domains")
+
+    servers = check.typed(where, body, "servers", list)
+    if servers is not None and not 1 <= len(servers) <= 3:
+        check.error(where, "must have 1 to 3 servers, not %d" % len(servers))
+    for number, item in enumerate(servers or [], 1):
+        spot = "%s server %d" % (where, number)
+        item = check.mapping(spot, item, ("peer", "ip", "port"))
+        if ("peer" in item) == ("ip" in item):
+            check.error(spot, "needs either peer or ip")
+            continue
+        server = {"peer": item.get("peer"), "ip": None,
+                  "port": check.number(spot, item, "port", 53, 1, 65535)}
+        if "peer" in item:
+            check.name(spot, item["peer"])
+        else:
+            server["ip"] = canonical_ip(item["ip"])
+            if not server["ip"]:
+                check.error(spot, "%r is not an IP address" % (item["ip"],))
+        if server in out["servers"]:
+            check.error(spot, "is listed twice")
+        out["servers"].append(server)
+    return out
+
+
 # --- the panel ----------------------------------------------------------------------------
 
 
@@ -448,6 +504,7 @@ def read_panel(api):
     """REQ-P-21: everything is read before the first change."""
     raw = {"groups": api.get_list("/groups"), "peers": api.get_list("/peers"),
            "networks": api.get_list("/networks"), "policies": api.get_list("/policies"),
+           "nameservers": api.get_list("/dns/nameservers"),
            "resources": {}, "routers": {}}
     for network in raw["networks"]:
         path = "/networks/%s/" % quote(network["id"])
@@ -490,7 +547,8 @@ def normalise_actual(raw, marker):
                 "managed": description.endswith(marker)}
 
     out = {"account_id": raw["account"]["id"], "settings": field(raw["account"], "settings", dict)}
-    out["peers"] = [{"id": p["id"], "name": field(p, "name", str)} for p in raw["peers"]]
+    out["peers"] = [{"id": p["id"], "name": field(p, "name", str), "ip": field(p, "ip", str, "")}
+                    for p in raw["peers"]]
     out["groups"] = [{"id": g["id"], "name": field(g, "name", str),
                       "issued": field(g, "issued", str, "api"), "peers": ids(g, "peers"),
                       "resources": field(g, "resources", list, [])} for g in raw["groups"]]
@@ -517,6 +575,17 @@ def normalise_actual(raw, marker):
             ids(rule, "sources"), ids(rule, "destinations")
         out["policies"].append(dict(common(item), enabled=field(item, "enabled", bool), rules=rules,
                                     checks=field(item, "source_posture_checks", list, [])))
+    out["nameservers"] = []
+    for item in raw["nameservers"]:
+        servers = field(item, "nameservers", list, [])
+        if not all(isinstance(s, dict) for s in servers):
+            raise ApiError("the panel sent a name server that is not an object")
+        out["nameservers"].append(dict(
+            common(item), enabled=field(item, "enabled", bool),
+            groups=set(field(item, "groups", list, [])),
+            domains=set(field(item, "domains", list, [])),
+            search_domains=field(item, "search_domains_enabled", bool),
+            servers={(canonical_ip(s.get("ip")) or s.get("ip"), s.get("port")) for s in servers}))
     return out
 
 
@@ -531,6 +600,7 @@ class Plan:
     def __init__(self):
         self.actions = []
         self.notes = []             # skipped objects and warnings, shown in the comment
+        self.warnings = []          # shown at the beginning of the comment
         self.managed = collections.Counter()    # managed objects in the panel, per type
         self.no_networks = False
 
@@ -565,12 +635,14 @@ def diff(desired, actual):
     peers = Index("peer", actual["peers"], errors)
     networks = Index("network", actual["networks"], errors)
     policies = Index("policy", actual["policies"], errors)
+    nameservers = Index("name server entry", actual["nameservers"], errors)
 
     for network in actual["networks"]:
         plan.managed["network"] += network["managed"]
         plan.managed["router"] += len(network["routers"]) if network["managed"] else 0
         plan.managed["resource"] += sum(r["managed"] for r in network["resources"])
     plan.managed["policy"] = sum(p["managed"] for p in actual["policies"])
+    plan.managed["nameserver"] = sum(n["managed"] for n in actual["nameservers"])
     plan.no_networks = not desired["networks"] and plan.managed["network"] > 0
 
     def may_take(kind, name, found, wanted):
@@ -706,12 +778,55 @@ def diff(desired, actual):
             body.update(old_rule=old, checks=found["checks"])
             plan.add("update", "policy", name, found["id"], body=body)
 
+    # name servers (REQ-P-53, 54)
+    for name, wanted in sorted(desired["nameservers"].items()):
+        servers = set()
+        missing = [s["peer"] for s in wanted["servers"] if s["peer"] and not peers.get(s["peer"])]
+        for server in wanted["servers"]:
+            if server["peer"] and server["peer"] not in missing:
+                address = canonical_ip(peers.get(server["peer"])["ip"])
+                if not address:
+                    raise ApiError("the panel has no address for peer %r" % server["peer"])
+                servers.add((address, server["port"]))
+            elif server["ip"]:
+                servers.add((server["ip"], server["port"]))
+        found = nameservers.get(name)
+        if found:
+            may_take("name server entry", name, found, wanted)
+        if missing:
+            plan.notes.append("name server entry %r: peer %r is not registered, skipped"
+                              % (name, missing[0]))
+            continue
+        if wanted["enabled"] and not wanted["domains"] and len(servers) == 1:
+            plan.warnings.append("name server entry %r has only one server: if it fails, its "
+                                 "clients have no DNS" % name)
+        body = {"name": name, "description": describe(wanted["description"], marker),
+                "enabled": wanted["enabled"], "groups": wanted["groups"],
+                "domains": wanted["domains"], "primary": not wanted["domains"],
+                "search_domains_enabled": wanted["search_domains"],
+                "nameservers": [{"ip": ip, "ns_type": "udp", "port": port}
+                                for ip, port in sorted(servers)]}
+        if not found:
+            plan.add("create", "nameserver", name, body=body)
+        elif (found["servers"] != servers or found["groups"] != group_ids(wanted["groups"])
+              or found["domains"] != set(wanted["domains"])
+              or found["description"] != body["description"]
+              or any(found[k] != wanted[k] for k in ("enabled", "search_domains"))):
+            plan.add("update", "nameserver", name, found["id"], body=body)
+
     # settings
     new = _merged_settings(actual["settings"], desired["settings"])
     if new is not None:
         plan.add("update", "settings", "account", actual["account_id"], body=new)
 
     # deletes, in reverse order
+    for item in sorted(actual["nameservers"], key=lambda n: n["name"]):
+        if item["name"] in absent["nameservers"]:
+            nameservers.get(item["name"])
+        elif not item["managed"] or item["name"] in desired["nameservers"]:
+            continue
+        plan.add("delete", "nameserver", item["name"], item["id"],
+                 managed={"nameserver": int(item["managed"])})
     for policy in sorted(actual["policies"], key=lambda p: p["name"]):
         if policy["name"] in absent["policies"]:
             policies.get(policy["name"])
@@ -888,11 +1003,12 @@ class Executor:
             network = action.network if action.op == "delete" else self.networks[action.network]
             path = "/networks/%s/%ss" % (quote(network), kind)
         else:
-            path = {"group": "/groups", "network": "/networks", "policy": "/policies"}[kind]
+            path = {"group": "/groups", "network": "/networks", "policy": "/policies",
+                    "nameserver": "/dns/nameservers"}[kind]
         if action.op == "delete":
             self.api.request("DELETE", "%s/%s" % (path, quote(action.id)))
             return
-        if kind == "resource":
+        if kind in ("resource", "nameserver"):
             body = dict(body, groups=self.group_ids(body["groups"]))
         elif kind == "router":
             body = dict(body, peer_groups=self.group_ids(body["peer_groups"]))
@@ -1046,6 +1162,7 @@ class Run:
                 counts["create"], counts["update"], counts["delete"])
         if args.mode == "apply":
             self.apply(Executor(api, actual), plan.actions)
+        warning += "".join("WARNING: %s. " % w for w in plan.warnings)
         notes = plan.notes + ([note] if note else [])
         if notes:
             text += ". Note: " + shorten(notes, "; ")

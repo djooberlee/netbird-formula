@@ -127,6 +127,13 @@ netbird:
 Then only the gateways of a project need to be in its whitelists. A resource name must still be unique in the whole
 panel. **Tried in containers only.**
 
+## Many resources for one person
+
+A client lists every resource that its person may use. On a phone (iPhone, seen once) the page with more than 600
+resources was hardly usable; whether the tunnel itself is slower is **not known**. To keep the list short: give a
+person only the groups that are needed, and use one network instead of many single addresses where the whole range is
+yours.
+
 ## Exit nodes: all traffic through one server
 
 An exit node is a gateway for the whole internet. A person chooses it in the client, and every site sees the address
@@ -242,7 +249,25 @@ and either no domains (the server answers everything) or a list of domains (only
 2. A policy from the users to the gateways for UDP **and** TCP of this port. Without it every question waits 4
    seconds and fails.
 3. `ufw` needs no rule: NetBird accepts `wt0` before it. Do not open the port to the internet.
-4. An entry with the NetBird addresses of **two** gateways.
+4. An entry with **two** gateways. In pillar, for `netbird.panel`:
+
+   ```yaml
+   netbird:
+     panel:
+       nameservers:
+         gateways:
+           servers:
+             - {peer: gw1.example.org, port: 10053}
+             - {peer: gw2.example.org, port: 10053}
+           groups: [vpn-users]
+   ```
+
+   The formula reads the NetBird addresses of the gateways from the panel. It warns if an entry for every name has
+   only one server. It does **not** check points 1 and 2: do them first and ask the server from a client
+   (`dig @<NetBird address of the gateway> -p 10053 example.org`, not verified), then add the entry.
+
+The way back is `enabled: false` in the entry, then `netbird.panel` again. That the clients then return to
+their own DNS servers is not verified.
 
 ### Port 53 on a gateway is taken
 

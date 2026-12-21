@@ -108,7 +108,18 @@ netbird:
       Default:                       # built in, lets everyone reach everything
         adopt: true
         enabled: false
+    nameservers:                     # DNS servers for the clients, see docs/topologies.md
+      gateways:                      # at most 40 characters
+        description: DNS on the gateways
+        servers:                     # 1 to 3; with one, its failure leaves the clients without DNS
+          - peer: gw1.example.org    # name of the device in the panel, or `ip: 192.0.2.53`
+            port: 10053              # NetBird takes port 53 on a gateway
+          - peer: gw2.example.org
+            port: 10053
+        groups: [vpn-users]
+        domains: []                  # empty: for every name
     absent:                          # deleted by name, also when not created by the formula
       networks: [old-network]
       policies: [old-policy]
       groups: [old-group]
+      nameservers: [old-dns]

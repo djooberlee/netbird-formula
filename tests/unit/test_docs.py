@@ -103,7 +103,9 @@ SPOTS = ((r"desired state", "netbird:panel"), (r"limits", "netbird:panel:limits"
          (r"network '.*' resource \d+", "netbird:panel:networks:<name>:resources[]"),
          (r"policy '[^']*'", "netbird:panel:policies:<name>"),
          (r"policy '.*' rule", "netbird:panel:policies:<name>:rules[]"),
-         (r"policy '.*' rule port_ranges", "netbird:panel:policies:<name>:rules[]:port_ranges[]"))
+         (r"policy '.*' rule port_ranges", "netbird:panel:policies:<name>:rules[]:port_ranges[]"),
+         (r"name server entry '[^']*'", "netbird:panel:nameservers:<name>"),
+         (r"name server entry '.*' server \d+", "netbird:panel:nameservers:<name>:servers[]"))
 
 
 def keys_of_validator():
@@ -131,7 +133,7 @@ def keys_of_example():
 
     def walk(value, path):
         if isinstance(value, dict):
-            named = re.fullmatch(r"netbird:panel:(groups|networks|policies)", path)
+            named = re.fullmatch(r"netbird:panel:(groups|networks|policies|nameservers)", path)
             for key, inner in value.items():
                 inner_path = path + ":" + ("<name>" if named else key)
                 if not named:
@@ -156,9 +158,10 @@ def defaults_of_validator():
         "schema_version": 1, "groups": group,
         "networks": {"n": {"routers": [{"peer": "p"}], "resources": [
             {"name": "r", "address": "192.0.2.1", "groups": ["g"]}]}},
-        "policies": {"p": {"rules": [rule]}}})
+        "policies": {"p": {"rules": [rule]}},
+        "nameservers": {"d": {"servers": [{"ip": "192.0.2.1"}], "groups": ["g"]}}})
     assert not errors
-    network, policy = out["networks"]["n"], out["policies"]["p"]
+    network, policy, dns = out["networks"]["n"], out["policies"]["p"], out["nameservers"]["d"]
     found = {"netbird:panel": {"managed_marker": out["managed_marker"],
                                "keep_out": [], "external_groups": out["external_groups"]},
              "netbird:panel:limits": out["limits"], "netbird:panel:absent": out["absent"],
@@ -169,7 +172,10 @@ def defaults_of_validator():
                  k: network["resources"][0][k] for k in ("enabled", "description", "adopt")},
              "netbird:panel:policies:<name>": {
                  k: policy[k] for k in ("description", "enabled", "adopt")},
-             "netbird:panel:policies:<name>:rules[]": {"enabled": policy["rule"]["enabled"]}}
+             "netbird:panel:policies:<name>:rules[]": {"enabled": policy["rule"]["enabled"]},
+             "netbird:panel:nameservers:<name>": {
+                 k: dns[k] for k in ("domains", "search_domains", "enabled", "description", "adopt")},
+             "netbird:panel:nameservers:<name>:servers[]": {"port": dns["servers"][0]["port"]}}
     return {path + ":" + key: value for path, keys in found.items() for key, value in keys.items()}
 
 
@@ -233,6 +239,7 @@ NOT_MESSAGES = {
     # where in the pillar an error is
     "desired state", "group %r", "network %r", "%s router %d", "%s resource %d", "%s resource %r",
     "resource %r", "policy %r", " rule", " port_ranges",
+    "name server entry", "name server entry %r", "%s server %d",
 }
 
 

@@ -71,6 +71,13 @@ run are listed together. The panel was not asked yet.
 | `<kind> '<name>' is also desired` | the same name in `absent` and in the pillar | decide for one |
 | `needs either peer or peer_groups` | a router has both or none | keep one |
 | `is listed more than once` | the same router twice | remove one |
+| `the name is longer than <number> characters` | the panel allows only short names for name server entries | shorten it |
+| `must have 1 to 3 servers, not <number>` | limit of the panel | make a second entry for other domains, or remove a server |
+| `needs either peer or ip` | a name server has both or none | keep one |
+| `'<address>' is not an IP address` | `ip` of a name server holds a name or a network | write the address, or use `peer` |
+| `is listed twice` | the same name server with the same port | remove one |
+| `'<domain>' is not a lower-case domain without a wildcard` | a capital letter, `*.` or an address in `domains` | write `example.org`; names below it are included |
+| `search_domains needs domains` | there is nothing to add to a short name | set `domains`, or remove `search_domains` |
 | `must have exactly one rule` | NetBird 0.85 cannot store more | make two policies |
 | `port '<port>' is not valid` | not 1 to 65535 | correct it; ranges go into `port_ranges` |
 | `port range <start>-<end> is not valid` | the start is after the end | swap them |
@@ -122,6 +129,8 @@ If it happens while reading, nothing was changed.
 | `GET <path>: the answer is not a list` | unexpected answer. Old versions of the formula also said this for a network without resources, because the panel sends `null` there instead of an empty list | update the formula; otherwise the API has changed |
 | `GET <path>: the answer has an item without an id` | unexpected answer | check that the version of NetBird is supported |
 | `POST <path>: the answer has no id` | the same, after a creation: the object may exist | run again |
+| `the panel has no address for peer '<name>'` | unexpected answer: a registered device without a NetBird address | look at the device in the dashboard |
+| `the panel sent a name server that is not an object` | unexpected answer | check that the version of NetBird is supported |
 | `GET /accounts: expected one account, got <number>` | unexpected answer | check that the version of NetBird is supported |
 | `the panel sent an object whose '<key>' is not of type <type>` | the same | the same |
 | `the panel sent a policy rule that is not an object` | the same | the same |
@@ -167,6 +176,8 @@ The run was successful. The notes are at the end of the comment, a warning is at
 | `resource <name>: <address> holds a keep_out address, skipped` | the resource contains the panel, a gateway or the identity provider | nothing, if intended; otherwise use smaller networks |
 | `router <name>: the peer is not registered, skipped` | the gateway is not in the panel yet, or has another name | register it, then run again; better use `peer_groups` |
 | `group '<name>': peer '<name>' is not registered, left out` | the same for a device in `peers` | the same |
+| `name server entry '<name>': peer '<name>' is not registered, skipped` | the device is not in the panel, or has another name. The entry is not created, an existing one stays as it is | register it, or correct the name |
+| `WARNING: name server entry '<name>' has only one server: if it fails, its clients have no DNS.` | the entry answers for every name and has no second server | add a server on another gateway, or limit the entry with `domains` |
 | `WARNING: the API token expires in <number> days.` | renew it by hand | [replace it](operations.md#replace-the-api-token) |
 | `the expiry date of the token could not be read` | there will be no warning before it expires | note the date yourself |
 | `netbird_apply.py will be installed, then the panel is compared` | first `test=true`: there is no plan yet | see the [quickstart](quickstart.md#7-describe-groups-a-network-and-a-policy) |

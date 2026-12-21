@@ -108,6 +108,7 @@ identity provider: the script does not work with them.
 | `groups` | mapping | none | yes | `{vpn-users: {}}` | Groups to create. May be `{}`. |
 | `networks` | mapping | none | yes | see below | May be `{}`, but not while the panel still has managed networks. |
 | `policies` | mapping | none | yes | see below | May be `{}`. |
+| `nameservers` | mapping | empty | no | see below | DNS servers that the panel gives to the clients. |
 | `absent` | mapping | empty | no | see below | Objects to delete by name. |
 
 An unknown key is an error, so a typing mistake cannot pass.
@@ -257,6 +258,29 @@ NetBird 0.85 cannot store a second new rule in a policy, so there is exactly one
 | `start` | 1 to 65535 | none | yes | `8000` | First port. |
 | `end` | 1 to 65535 | none | yes | `8100` | Last port. |
 
+### `netbird:panel:nameservers:<name>`
+
+DNS servers for the clients, see [DNS for clients](topologies.md#dns-for-clients) for what the server
+and the policies need. `<name>` has at most 40 characters.
+
+| Key | Type | Default | Required | Example | Meaning |
+|---|---|---|---|---|---|
+| `servers` | list | none | yes | see below | 1 to 3 servers. Use two: with one, its failure leaves the clients without DNS. |
+| `groups` | list of names | none | yes | `[vpn-users]` | Devices of these groups get the servers. |
+| `domains` | list of domains | `[]` | no | `[example.org]` | Only these domains and what is below them go to the servers. Empty means every name. No `*.`. |
+| `search_domains` | true or false | `false` | no | `true` | `git` is also looked up as `git.example.org`. Needs `domains`. |
+| `enabled` | true or false | `true` | no | `true` | |
+| `description` | text | `""` | no | `DNS on the gateways` | The marker is added at its end. |
+| `adopt` | true or false | `false` | no | `true` | Take over an entry that was made by hand. |
+
+### `netbird:panel:nameservers:<name>:servers[]`
+
+| Key | Type | Default | Required | Example | Meaning |
+|---|---|---|---|---|---|
+| `peer` | name | none | no, but `peer` or `ip` | `gw1.example.org` | Name of a device in the panel. Its NetBird address is read from there. While it is not registered, the whole entry is skipped and stays as it is. |
+| `ip` | address | none | no, but `peer` or `ip` | `192.0.2.53` | IPv4 or IPv6 address of a server. |
+| `port` | 1 to 65535 | `53` | no | `10053` | On a gateway take another port than 53, [NetBird uses it](topologies.md#port-53-on-a-gateway-is-taken). |
+
 ### `netbird:panel:absent`
 
 Objects listed here are deleted also when they were made by hand. A name that does not exist is
@@ -267,6 +291,7 @@ fine, so the entry may stay. A name cannot be in `absent` and in the pillar at t
 | `networks` | list of names | `[]` | no | `[old-network]` | With all resources and routers in them. |
 | `policies` | list of names | `[]` | no | `[old-policy]` | |
 | `groups` | list of names | `[]` | no | `[old-group]` | The only way to delete a group. |
+| `nameservers` | list of names | `[]` | no | `[old-dns]` | |
 
 ## Macro `resources_from_map`
 

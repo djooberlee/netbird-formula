@@ -44,8 +44,8 @@ changes nothing.
 (mode 600) and `desired.json` (mode 600). The last one is the pillar without the token. It is there for
 the difference in the output and for runs by hand.
 
-**Changes in the panel.** Creates, changes and deletes groups, networks, routers, resources, policies and
-account settings. Order: groups, networks, routers, resources, policies, settings; deletions in
+**Changes in the panel.** Creates, changes and deletes groups, networks, routers, resources, policies,
+name server entries and account settings. Order: groups, networks, routers, resources, policies, name servers, settings; deletions in
 reverse order.
 
 **With `test=true`.** Sends only `GET` requests and lists what would be created, changed and deleted, at

@@ -49,7 +49,7 @@ exit code; no work at import time).
 
 ```
 load desired.json -> validate (REQ-P-24) -> read token file
--> GET everything (groups, peers, networks, per network resources and routers, policies, accounts)
+-> GET everything (groups, peers, networks, per network resources and routers, policies, name servers, accounts)
 -> build actual model (ids replaced by names) -> diff -> plan (ordered list of actions)
 -> guards (REQ-P-11..14, 22, 23, 25) -> plan: print and exit
                                      -> apply: execute actions in order, stop on first error
@@ -78,6 +78,7 @@ Header `Authorization: Token <personal access token>`, base `<url>/api`.
 | networks | `GET/POST /networks`, `PUT/DELETE /networks/{id}` | `name*`, `description` |
 | resources | `GET/POST /networks/{id}/resources`, `PUT/DELETE .../{rid}` | `name*`, `address*`, `enabled*`, `groups*` (ids), `description` |
 | routers | `GET/POST /networks/{id}/routers`, `PUT/DELETE .../{rid}` | `peer` or `peer_groups` (ids), `metric*`, `masquerade*`, `enabled*` |
+| name servers | `GET/POST /dns/nameservers`, `PUT/DELETE /dns/nameservers/{id}` | `name*` (1 to 40 characters, unique), `description*`, `nameservers*` (1 to 3: `ip*`, `port*`, `ns_type*` always `udp`), `enabled*`, `groups*` (ids, not empty), `primary*` (true if and only if `domains` is empty), `domains*`, `search_domains_enabled*` |
 | policies | `GET/POST /policies`, `PUT/DELETE /policies/{id}` | `name*`, `enabled*`, `description`, `rules*`: `name*`, `enabled*`, `action*` (accept, drop), `bidirectional*`, `protocol*` (all, tcp, udp, icmp, netbird-ssh), `ports`, `port_ranges`, `sources`, `destinations` (ids) |
 | account | `GET /accounts` (list with one item), `PUT /accounts/{id}` | `settings*` (whole object: read, change the keys we own, write back) |
 | token expiry | `GET /users` (the item with `is_current`), `GET /users/{userId}/tokens` | `expiration_date`, `last_used` |
