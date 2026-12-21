@@ -60,6 +60,7 @@ netbird:
       percent_min_objects: 10        # the percentage is checked only above this number of objects
       allow_mass_delete: false       # true only for one run, when a big delete is intended
       token_warn_days: 30
+      min_prefix: 8                  # a resource with a shorter IPv4 prefix is an error
     keep_out:                        # never routed into the tunnel
       - 192.0.2.10                   # panel
       - 192.0.2.20                   # gateway

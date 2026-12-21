@@ -29,7 +29,7 @@ NAME_LENGTH = 255
 ALL = "All"
 DEFAULT_MARKER = "Managed by Salt"
 DEFAULT_LIMITS = {"max_delete": 25, "max_delete_percent": 20, "percent_min_objects": 10,
-                  "allow_mass_delete": False, "token_warn_days": 30}
+                  "allow_mass_delete": False, "token_warn_days": 30, "min_prefix": 8}
 TYPES = ("group", "network", "router", "resource", "policy", "settings")
 
 SETTINGS = {
@@ -196,7 +196,7 @@ def validate(desired):
     known = set(out["groups"]) | set(out["external_groups"]) | {ALL}
 
     for name, body in check.named("networks", data.get("networks", {})):
-        out["networks"][name] = _network(check, name, body, known)
+        out["networks"][name] = _network(check, name, body, known, out["limits"]["min_prefix"])
     for name, body in check.named("policies", data.get("policies", {})):
         out["policies"][name] = _policy(check, name, body, known)
 
@@ -226,6 +226,9 @@ def _limits(check, value):
     out = {key: check.number("limits", data, key, DEFAULT_LIMITS[key], 0, high)
            for key, high in (("max_delete", 10 ** 9), ("max_delete_percent", 100),
                              ("percent_min_objects", 10 ** 9), ("token_warn_days", 10 ** 5))}
+    # REQ-P-29: below 1 the whole internet would be a resource
+    out["min_prefix"] = check.number("limits", data, "min_prefix",
+                                     DEFAULT_LIMITS["min_prefix"], 1, 32)
     out["allow_mass_delete"] = check.typed("limits", data, "allow_mass_delete", bool, False)
     return out
 
@@ -262,7 +265,7 @@ def _groups(check, where, data, key, known, required):
     return names
 
 
-def _network(check, name, body, known):
+def _network(check, name, body, known, min_prefix):
     where = "network %r" % name
     body = check.mapping(where, body, ("description", "adopt", "routers", "resources"))
     out = {"description": check.typed(where, body, "description", str, ""),
@@ -297,6 +300,12 @@ def _network(check, name, body, known):
         if "address" in item and address is None:
             check.error(spot, "address %r is not an IPv4 address, an IPv4 network without host "
                               "bits or a lower-case domain" % (item["address"],))
+        if address is not None and "/" in address:
+            prefix = int(address.split("/")[1])
+            if prefix == 0 or prefix < min_prefix:  # REQ-P-29
+                check.error(spot, "address %s is shorter than limits:min_prefix %d; a route for the "
+                                  "whole internet is an exit node, not a resource"
+                                  % (address, min_prefix))
         if address is not None and address in addresses:
             check.error(spot, "address %s is already used by %r" % (address, addresses[address]))
         addresses.setdefault(address, item["name"])

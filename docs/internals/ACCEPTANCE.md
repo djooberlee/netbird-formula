@@ -32,7 +32,7 @@ Validation (REQ-P-24, 25, 33):
 
 - rejects: wrong schema version, missing keys, wrong types, duplicate names, unknown group in
   a resource, router, or policy, invalid address (`300.1.1.1`, `10.0.0.0/33`, `exa mple.com`,
-  empty), a CIDR with host bits, an upper-case domain, duplicate address in one network (also
+  empty), a CIDR with host bits, a prefix shorter than `limits:min_prefix` and `0.0.0.0/0` (REQ-P-29), an upper-case domain, duplicate address in one network (also
   `192.0.2.1` and `192.0.2.1/32`), the same resource name in two networks, a name that is
   empty, too long or has a space at the end, `latest`-style nonsense in booleans;
 - rejects in policies (REQ-P-34): no rule, two rules, `ports` together with `port_ranges`,
@@ -196,6 +196,7 @@ with an empty line is not done.
 - REQ-P-22: `test_req_p_22_absolute_limit`, `test_req_p_22_at_the_limit_is_allowed`, `test_req_p_22_percent`, `test_req_p_22_two_of_eleven_is_allowed`, `test_req_p_22_exactly_at_the_percentage_is_allowed`, `test_req_p_22_percent_is_ignored_for_ten_objects`, `test_req_p_22_percent_min_objects_from_pillar`, `test_req_p_22_one_policy_of_three`, `test_req_p_22_absolute_limit_for_few_objects`, `test_req_p_22_types_are_counted_separately`, `test_req_p_22_network_counts_with_its_content`, `test_req_p_22_absent_network_counts_with_its_content`, `test_req_p_22_rejects_percent_min_objects`
 - REQ-P-23: `test_req_p_23_zero_networks`, `test_req_p_23_empty_panel_is_fine`
 - REQ-P-24: `test_req_p_24_external_group_must_exist`, `test_req_p_24_accepts_base`, `test_req_p_24_defaults`, `test_req_p_24_accepts_address`, `test_req_p_24_rejects_address`, `test_req_p_24_accepts_group_all_and_external`, `test_req_p_24_rejects_schema_version`, `test_req_p_24_rejects_non_object`, `test_req_p_24_rejects_missing_section`, `test_req_p_24_rejects_bad_section`, `test_req_p_24_unknown_keys_everywhere`, `test_req_p_24_rejects_missing_resource_key`, `test_req_p_24_rejects_non_boolean`, `test_req_p_24_unknown_group`, `test_req_p_24_reports_all_errors_at_once`, `test_req_p_24_resource_names_unique_in_panel`, `test_req_p_24_rejects_router`, `test_req_p_24_rejects_duplicate_router`, `test_req_p_24_invalid_never_reaches_the_panel`
+- REQ-P-29: `test_req_p_29_rejects_short_prefix`, `test_req_p_29_accepts_default_prefix`, `test_req_p_29_min_prefix_can_be_changed`, `test_req_p_29_zero_is_an_error_with_any_limit`, `test_req_p_29_rejects_bad_min_prefix`, `test_req_p_29_default`, `test_req_p_29_without_keep_out_never_reaches_the_panel`
 - REQ-P-25: `test_req_p_25_keep_out`, `test_req_p_25_long_list_is_cut`
 - REQ-P-26: `test_req_p_26_creates_in_order`, `test_req_p_26_created_content`, `test_req_p_26_resource_moves_to_another_network`, `test_req_p_26_name_held_by_an_absent_network`, `test_req_p_26_deletes_in_reverse_order`
 - REQ-P-27: `test_req_p_27_stops_in_the_middle`, `test_req_p_27_created_without_id`

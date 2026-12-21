@@ -61,6 +61,7 @@ run are listed together. The panel was not asked yet.
 | `name must have 1 to <number> printable characters and no space at the beginning or the end` | invalid name | correct it |
 | `name is used more than once, in: <networks>` | the panel allows a resource name only once in all networks | give one of them another name |
 | `address '<address>' is not an IPv4 address, an IPv4 network without host bits or a lower-case domain` | for example `10.0.0.5/24` or a capital letter | write `10.0.0.0/24` or lower case |
+| `address <address> is shorter than limits:min_prefix <number>; a route for the whole internet is an exit node, not a resource` | a resource such as `0.0.0.0/0`, `0.0.0.0/1` or `10.0.0.0/7` | list the real networks; if a network that large is right, lower `limits:min_prefix` |
 | `address <address> is already used by '<name>'` | the same address twice in one network | keep one; the macro `resources_from_map` does this |
 | `'<address>' is not an IPv4 address` | wrong entry in `keep_out` | only single IPv4 addresses are allowed |
 | `<key>: group '<name>' is not in groups or external_groups` | a group is used, but not declared | add it to `groups`, or to `external_groups` if it exists already |

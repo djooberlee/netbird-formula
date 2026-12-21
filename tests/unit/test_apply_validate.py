@@ -33,7 +33,8 @@ def test_req_p_24_defaults(desired):
     assert out["policies"]["access"]["enabled"] is True
     assert out["limits"] == {"max_delete": 25, "max_delete_percent": 20,
                              "percent_min_objects": 10,
-                             "allow_mass_delete": False, "token_warn_days": 30}
+                             "allow_mass_delete": False, "token_warn_days": 30,
+                             "min_prefix": 8}
 
 
 @pytest.mark.parametrize("address", [
@@ -261,4 +262,52 @@ def test_req_p_24_invalid_never_reaches_the_panel(run, fake, desired):
     result = run("apply", desired)
     assert result.code == 1 and not result.changed
     assert "git.example.org" in result.comment
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("address", ["0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1", "10.0.0.0/7"])
+def test_req_p_29_rejects_short_prefix(desired, address):
+    res(desired)[0]["address"] = address
+    has(desired, "git.example.org", "min_prefix", "exit node")
+
+
+@pytest.mark.parametrize("address", ["10.0.0.0/8", "198.51.100.0/24", "192.0.2.1"])
+def test_req_p_29_accepts_default_prefix(desired, address):
+    res(desired)[0]["address"] = address
+    assert errors(desired) == []
+
+
+def test_req_p_29_min_prefix_can_be_changed(desired):
+    desired["limits"] = {"min_prefix": 16}
+    res(desired)[0]["address"] = "10.0.0.0/12"
+    has(desired, "git.example.org", "min_prefix 16")
+    desired["limits"] = {"min_prefix": 1}
+    res(desired)[0]["address"] = "0.0.0.0/1"
+    assert errors(desired) == []
+    assert na.validate(desired)[0]["limits"]["min_prefix"] == 1
+
+
+def test_req_p_29_zero_is_an_error_with_any_limit(desired):
+    res(desired)[0]["address"] = "0.0.0.0/0"
+    for value in (1, 8, 32):
+        desired["limits"] = {"min_prefix": value}
+        has(desired, "git.example.org", "exit node")
+
+
+@pytest.mark.parametrize("value", [0, 33, -1, "8", True, None, 1.5])
+def test_req_p_29_rejects_bad_min_prefix(desired, value):
+    desired["limits"] = {"min_prefix": value}
+    has(desired, "limits", "min_prefix")
+
+
+def test_req_p_29_default(desired):
+    assert na.validate(desired)[0]["limits"]["min_prefix"] == 8
+
+
+def test_req_p_29_without_keep_out_never_reaches_the_panel(run, fake, desired):
+    desired.pop("keep_out", None)
+    res(desired)[0]["address"] = "0.0.0.0/0"
+    result = run("apply", desired)
+    assert result.code == 1 and not result.changed
+    assert "exit node" in result.comment
     assert fake.requests == []

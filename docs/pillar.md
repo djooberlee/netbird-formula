@@ -127,6 +127,7 @@ If a limit is passed, nothing at all is changed. See
 | `percent_min_objects` | number | `10` | no | `10` | The percentage is checked only if the panel has more managed objects of that type than this. |
 | `allow_mass_delete` | true or false | `false` | no | `false` | `true` switches both limits off. Set it for one run only. |
 | `token_warn_days` | number | `30` | no | `30` | Warn when the API token expires in fewer days. |
+| `min_prefix` | 1 to 32 | `8` | no | `8` | A resource that is an IPv4 network with a shorter prefix is an error. `0.0.0.0/0` is always an error. It keeps a route for the whole internet out of the resources: every client of the groups would use it at once. |
 
 ### `netbird:panel:settings`
 

@@ -268,6 +268,13 @@ netbird_apply.py apply --desired FILE --token-file FILE [--url URL]
   (default 30) days, the comment starts with a warning. The API does not say which token of a
   user is in use: if the user has several, the one used last is taken (DESIGN §2.2). If the
   expiry cannot be read, the comment says so and the run goes on.
+- **REQ-P-29** Prefix limit. A resource that is an IPv4 network with a prefix shorter than
+  `limits:min_prefix` (default 8, allowed 1 to 32) is an error of validation (REQ-P-24), with the
+  hint that a route for the whole internet is an exit node and no resource. Reason: a resource
+  is used by every client of its groups at once, without asking; `0.0.0.0/0`, or the two halves
+  `0.0.0.0/1` and `128.0.0.0/1`, would send all their traffic through the gateway. `0.0.0.0/0`
+  is therefore an error with every value of `min_prefix`. Only IPv4 resources are accepted
+  (REQ-P-24), so `::/0` is refused already. The check does not depend on `keep_out`.
 
 ### 6.5 Managed object types and compared fields
 
@@ -319,6 +326,7 @@ netbird:
       percent_min_objects: 10  # the percentage is checked only above this number of objects
       allow_mass_delete: false
       token_warn_days: 30
+      min_prefix: 8           # shorter IPv4 networks are no resource
     keep_out:                # never routed into the tunnel
       - 192.0.2.10           # panel
       - 192.0.2.20           # gateway
