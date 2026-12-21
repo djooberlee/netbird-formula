@@ -48,6 +48,7 @@ if not state.get("up_lies"):
         u = urllib.parse.urlsplit(url); config["ManagementURL"] = {"Scheme": u.scheme, "Host": u.netloc if ":" in u.netloc else u.netloc + ":443"}
     if flag("--wireguard-port"): config["WgPort"] = int(flag("--wireguard-port"))
     if flag("--disable-dns"): config["DisableDNS"] = flag("--disable-dns") == "true"
+    if flag("--dns-resolver-address"): config["CustomDNSAddress"] = flag("--dns-resolver-address")
     if flag("--disable-client-routes"): config["DisableClientRoutes"] = flag("--disable-client-routes") == "true"
 if state.get("new_identity"): config["PrivateKey"] = "another"
 state["status"] = state.get("after_up", "Connected"); save(); print("Connected")
@@ -322,3 +323,39 @@ def test_wrong_arguments(run, host, extra):
     host.set("Connected")
     code, answer = run("apply", *extra)
     assert code == 1 and answer["changed"] is False and host.calls() == []
+
+
+ADDRESS = ("--dns-resolver-address", "127.0.0.153:5053")
+
+
+def test_req_w_10_resolver_address(run, host):
+    host.set("Connected")
+    code, answer = run("plan", *ADDRESS)
+    assert code == 0 and "dns_resolver_address: (none) -> 127.0.0.153:5053" in answer["comment"]
+    assert host.calls() == []
+    code, answer = run("apply", *ADDRESS)
+    assert code == 0 and answer["changed"] is True, answer
+    assert [c[0] for c in host.calls()] == ["down", "up"]
+    assert host.config["CustomDNSAddress"] == "127.0.0.153:5053"
+    assert run("apply", *ADDRESS)[1]["changed"] is False
+
+
+def test_req_w_10_without_the_key_it_is_left_alone(run, host):
+    host.set("Connected")
+    run("apply", *ADDRESS)
+    before = host.calls()
+    assert run("apply")[1]["changed"] is False and host.calls() == before
+
+
+def test_req_w_10_not_applied_is_a_failure(run, host):
+    host.set("Connected", up_lies=True)
+    code, answer = run("apply", *ADDRESS)
+    assert code == 1 and "not applied: dns_resolver_address" in answer["comment"]
+
+
+@pytest.mark.parametrize("text", ["127.0.0.1:5053", "127.0.0.153", "127.0.0.153:0", "localhost:5053",
+                                  "127.0.0.153:70000", "[::1]:5053", ""])
+def test_req_w_10_rejects(run, host, text):
+    host.set("Connected")
+    code, answer = run("apply", "--dns-resolver-address", text)
+    assert code == 1 and "dns_resolver_address" in answer["comment"] and host.calls() == []

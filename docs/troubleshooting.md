@@ -214,6 +214,7 @@ The run was successful. The notes are at the end of the comment, a warning is at
 | `the client uses the profile '<name>', only '<name>' is supported` | somebody made a second profile on the host | go back to the profile `default` |
 | `cannot read <file> (<type>)` | the configuration of the client is missing or has another format | check the version of the client |
 | `'<url>' is not a valid management URL` | wrong `management_url` | write `https://netbird.example.org` |
+| `dns_resolver_address <value> is not valid; write for example 127.0.0.153:5053, not 127.0.0.1` | no address with a port, or `127.0.0.1`, whose port 53 NetBird would redirect to itself | write `127.0.0.153:5053` |
 | `the port <number> is not valid` | wrong `wireguard_port` | 1 to 65535 |
 
 ## Messages of `netbird.user_sync_authentik`

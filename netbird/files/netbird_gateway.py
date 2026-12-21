@@ -12,6 +12,7 @@ by `down` and `up`, and the result is always checked (REQ-W-3, 5, 9 in docs/inte
 Standard library only, Python 3.8 or newer.
 """
 import argparse
+import ipaddress
 import json
 import os
 import signal
@@ -103,14 +104,18 @@ def read_config():
         found["url"] = normal_url("%s://%s" % (data["ManagementURL"]["Scheme"],
                                                data["ManagementURL"]["Host"]))
         found["identity"] = data["PrivateKey"]
+        found["dns_resolver_address"] = data.get("CustomDNSAddress") or None
     except (OSError, ValueError, KeyError, TypeError, GatewayError) as err:
         raise GatewayError("cannot read %s (%s)" % (CONFIG, type(err).__name__))
     return found
 
 
 def differences(config, wanted):
-    return ["%s: %s -> %s" % (name, config[name], wanted[name]) for name, _, _ in CONFIG_KEYS
-            if config[name] != wanted[name]]
+    names = [name for name, _, _ in CONFIG_KEYS]
+    if wanted["dns_resolver_address"]:  # REQ-W-10: without the key it is left alone
+        names.append("dns_resolver_address")
+    return ["%s: %s -> %s" % (name, "(none)" if config[name] is None else config[name], wanted[name])
+            for name in names if config[name] != wanted[name]]
 
 
 def decide(wanted):
@@ -137,7 +142,21 @@ def up_arguments(wanted, key_file=None):
            "--wireguard-port", str(wanted["wireguard_port"]),
            "--disable-dns=%s" % str(wanted["disable_dns"]).lower(),
            "--disable-client-routes=%s" % str(wanted["disable_client_routes"]).lower()]
+    if wanted["dns_resolver_address"]:
+        out += ["--dns-resolver-address", wanted["dns_resolver_address"]]
     return out + (["--setup-key-file", key_file] if key_file else [])
+
+
+def resolver_address(text):
+    """REQ-W-10"""
+    host, _, port = text.rpartition(":")
+    try:
+        if str(ipaddress.IPv4Address(host)) == "127.0.0.1" or not 1 <= int(port) <= 65535:
+            raise ValueError
+    except ValueError:
+        raise GatewayError("dns_resolver_address %r is not valid; write for example "
+                           "127.0.0.153:5053, not 127.0.0.1" % text)
+    return text
 
 
 def check(wanted, before):
@@ -192,13 +211,16 @@ def parse(argv):
     parser.add_argument("--wireguard-port", required=True, type=int)
     parser.add_argument("--disable-dns", action="store_true")
     parser.add_argument("--disable-client-routes", action="store_true")
+    parser.add_argument("--dns-resolver-address")
     parser.add_argument("--setup-key-file", required=True)
     args = parser.parse_args(argv)
     if not 1 <= args.wireguard_port <= 65535:
         raise GatewayError("the port %d is not valid" % args.wireguard_port)
     return args, {"url": normal_url(args.management_url), "wireguard_port": args.wireguard_port,
                   "disable_dns": args.disable_dns,
-                  "disable_client_routes": args.disable_client_routes}
+                  "disable_client_routes": args.disable_client_routes,
+                  "dns_resolver_address": None if args.dns_resolver_address is None
+                  else resolver_address(args.dns_resolver_address)}
 
 
 def secret_of(path):

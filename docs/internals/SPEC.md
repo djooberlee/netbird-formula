@@ -408,9 +408,9 @@ netbird:
         description: DNS on the gateways
         servers:
           - peer: gw1.example.org
-            port: 10053
+            port: 53
           - peer: gw2.example.org
-            port: 10053
+            port: 53
         groups: [vpn-users]
     exit_nodes:
       internet-gw1:
@@ -516,6 +516,12 @@ The NetBird client package and its registration in the panel as a routing peer.
 - **REQ-W-3** Settings (`wireguard_port`, `disable_dns`, `disable_client_routes`) are compared
   with the client's stored configuration and changed only when one differs. A registered host
   keeps its identity (`PrivateKey` in `/var/lib/netbird/default.json` is never regenerated).
+- **REQ-W-10** `dns_resolver_address` (`<IPv4 address>:<port>`, optional) is where the client runs its
+  own DNS server. It is a setting like those of REQ-W-3. Without the key it is neither passed nor
+  compared. Reason: by default the client takes port 53 of its NetBird address, also with
+  `disable_dns`, and a DNS server of the host on `0.0.0.0:53` that starts later fails. `127.0.0.1` is
+  an error: the client redirects port 53 of the address it is given to itself, and that is where
+  the host asks its own DNS server.
 - **REQ-W-4** `net.ipv4.ip_forward` is 1 (and `net.ipv6.conf.all.forwarding` when
   `ipv6_forwarding: true`).
 - **REQ-W-5** The state never runs `netbird deregister` and never removes `/var/lib/netbird`.
@@ -542,6 +548,7 @@ netbird:
     setup_key: <from the secret store>
     wireguard_port: 51820
     disable_dns: true            # the hosts run their own unbound
+    dns_resolver_address: 127.0.0.153:5053   # leaves port 53 to it
     disable_client_routes: true  # a gateway serves routes, it does not consume them
     ipv6_forwarding: false
 ```

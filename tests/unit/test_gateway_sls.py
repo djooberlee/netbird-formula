@@ -119,3 +119,11 @@ def test_req_w_1_version_is_fixed(pillar):
     pillar["netbird"]["gateway"]["version"] = "latest"
     with pytest.raises(render.RaisedInTemplate, match="netbird:gateway:version"):
         states(pillar)
+
+
+def test_req_w_10_resolver_address_is_optional(pillar):
+    pillar["netbird"]["gateway"]["dns_resolver_address"] = "127.0.0.153:5053"
+    assert "--dns-resolver-address 127.0.0.153:5053" in render.sls(
+        "gateway", pillar)["netbird_gateway_client"][1]["name"]
+    del pillar["netbird"]["gateway"]["dns_resolver_address"]
+    assert "resolver" not in render.sls_text("gateway", pillar)

@@ -235,7 +235,7 @@ A running client ignores new settings, so the state runs `netbird down` and `net
 this gateway is disconnected for some seconds**, also your own SSH session, if it goes through the gateway. The
 script goes on without it. Tried in containers only.
 
-This happens only if `wireguard_port`, `disable_dns` or `disable_client_routes` differs. `test=true` shows it
+This happens only if `wireguard_port`, `disable_dns`, `dns_resolver_address` or `disable_client_routes` differs. `test=true` shows it
 before: `would change wireguard_port: 51820 -> 51999`. Open a new port in the firewall first.
 
 If the client does not come back, the state says `the gateway is NOT CONNECTED`. Run `netbird up` on the host.

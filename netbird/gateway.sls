@@ -15,6 +15,8 @@
                   ~ ' --wireguard-port ' ~ gateway.get('wireguard_port', 51820)
                   ~ (' --disable-dns' if gateway.get('disable_dns', True) else '')
                   ~ (' --disable-client-routes' if gateway.get('disable_client_routes', True) else '')
+                  ~ (' --dns-resolver-address ' ~ gateway['dns_resolver_address'] | quote
+                     if 'dns_resolver_address' in gateway else '')
                   ~ ' --setup-key-file ' ~ key_file -%}
 {#- A plain string: the json filter returns markup, and joining that with ~ escapes quotes. -#}
 {%- set not_installed = '{"changed": true, "comment": '

@@ -71,10 +71,11 @@ An image needs a fixed version. `latest` and an image without a version are refu
 | `setup_key` | text | none | yes | `<from the secret store>` | Used only while the host is not registered. |
 | `wireguard_port` | number | `51820` | no | `51820` | UDP port of the gateway. Open it in your firewall. |
 | `disable_dns` | true or false | `true` | no | `true` | The client leaves the resolver of the host alone. |
+| `dns_resolver_address` | IPv4 address and port | not managed | no | `127.0.0.153:5053` | Where the client runs its own small DNS server. Set it if the host runs a DNS server, see [port 53](topologies.md#port-53-on-a-gateway-is-taken). Not `127.0.0.1`. |
 | `disable_client_routes` | true or false | `true` | no | `true` | The gateway does not use the routes of other gateways. |
 | `ipv6_forwarding` | true or false | `false` | no | `false` | Also switch on forwarding of IPv6. IPv4 forwarding is always on. |
 
-A change of `wireguard_port`, `disable_dns` or `disable_client_routes` disconnects the users of the
+A change of `wireguard_port`, `disable_dns`, `dns_resolver_address` or `disable_client_routes` disconnects the users of the
 gateway for some seconds, see
 [operations](operations.md#change-the-gateway-settings).
 
@@ -280,7 +281,7 @@ and the policies need. `<name>` has at most 40 characters.
 |---|---|---|---|---|---|
 | `peer` | name | none | no, but `peer` or `ip` | `gw1.example.org` | Name of a device in the panel. Its NetBird address is read from there. While it is not registered, the whole entry is skipped and stays as it is. |
 | `ip` | address | none | no, but `peer` or `ip` | `192.0.2.53` | IPv4 or IPv6 address of a server. |
-| `port` | 1 to 65535 | `53` | no | `10053` | On a gateway take another port than 53, [NetBird uses it](topologies.md#port-53-on-a-gateway-is-taken). |
+| `port` | 1 to 65535 | `53` | no | `53` | Port of the DNS server. On a gateway see [port 53](topologies.md#port-53-on-a-gateway-is-taken). |
 
 ### `netbird:panel:exit_nodes:<name>`
 

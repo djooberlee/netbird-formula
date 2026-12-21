@@ -36,6 +36,7 @@ netbird:
     setup_key: <from the secret store>
     wireguard_port: 51820
     disable_dns: true                # the host keeps its own resolver
+    dns_resolver_address: 127.0.0.153:5053  # when the host runs a DNS server: leaves port 53 to it
     disable_client_routes: true      # a gateway serves routes, it does not consume them
     ipv6_forwarding: false
 
@@ -113,9 +114,8 @@ netbird:
         description: DNS on the gateways
         servers:                     # 1 to 3; with one, its failure leaves the clients without DNS
           - peer: gw1.example.org    # name of the device in the panel, or `ip: 192.0.2.53`
-            port: 10053              # NetBird takes port 53 on a gateway
+            port: 53                 # the default
           - peer: gw2.example.org
-            port: 10053
         groups: [vpn-users]
         domains: []                  # empty: for every name
     exit_nodes:                      # all traffic through one server, when a person chooses it

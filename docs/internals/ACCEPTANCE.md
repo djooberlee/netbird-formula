@@ -236,6 +236,7 @@ with an empty line is not done.
 - REQ-W-1: `test_req_w_1_repository_and_package`, `test_req_w_1_version_is_fixed`
 - REQ-W-2: `test_req_w_2_register`, `test_req_w_2_key_is_removed_after_a_failure`, `test_req_w_2_registration_without_a_key`, `test_req_w_2_setup_key`, `test_req_w_2_nothing_can_fail_between_the_key_and_the_script`
 - REQ-W-3: `test_req_w_3_nothing_to_do`, `test_req_w_3_one_setting_differs`, `test_req_w_3_stopped_client_is_connected_again`, `test_req_w_3_options`
+- REQ-W-10: `test_req_w_10_resolver_address`, `test_req_w_10_without_the_key_it_is_left_alone`, `test_req_w_10_not_applied_is_a_failure`, `test_req_w_10_rejects`, `test_req_w_10_resolver_address_is_optional`
 - REQ-W-4: `test_req_w_4_forwarding`
 - REQ-W-5: `test_req_w_5_up_fails_once_after_down`, `test_req_w_5_up_keeps_failing_after_down`, `test_req_w_5_down_fails`, `test_req_w_5_lost_ssh_does_not_stop_the_script`, `test_req_w_5_never_deregisters`, `test_req_w_5_no_dangerous_command`
 - REQ-W-6: `test_req_w_6_plan_when_the_client_is_not_installed`, `test_req_w_6_first_test_run`

@@ -249,12 +249,12 @@ and either no domains (the server answers everything) or a list of domains (only
 
 ### What you must prepare
 
-1. A DNS server on the gateway, on a **port other than 53**, for example 10053, that accepts the address range of
-   NetBird. Example for unbound:
+1. A DNS server on the gateway that accepts the address range of NetBird, and `dns_resolver_address` for the client of
+   the gateway, see [port 53](#port-53-on-a-gateway-is-taken). Example for unbound:
 
    ```text
    server:
-     interface: 0.0.0.0@10053
+     interface: 0.0.0.0
      access-control: 100.64.0.0/10 allow
    ```
 
@@ -269,14 +269,14 @@ and either no domains (the server answers everything) or a list of domains (only
        nameservers:
          gateways:
            servers:
-             - {peer: gw1.example.org, port: 10053}
-             - {peer: gw2.example.org, port: 10053}
+             - {peer: gw1.example.org}
+             - {peer: gw2.example.org}
            groups: [vpn-users]
    ```
 
    The formula reads the NetBird addresses of the gateways from the panel. It warns if an entry for every name has
    only one server. It does **not** check points 1 and 2: do them first and ask the server from a client
-   (`dig @<NetBird address of the gateway> -p 10053 example.org`, not verified), then add the entry.
+   (`dig @<NetBird address of the gateway> example.org`, not verified), then add the entry.
 
 The way back is `enabled: false` in the entry, then `netbird.panel` again. That the clients then return to
 their own DNS servers is not verified.
@@ -290,8 +290,18 @@ The NetBird client takes port 53 of its own address, also with `disable_dns: tru
 | your DNS server on `0.0.0.0:53` | it works, and NetBird takes another port |
 | NetBird | your DNS server does not start: `address already in use`. The host itself may lose its DNS |
 
-So a host that works today can fail after a reboot. Use another port for the NetBird side, or let the service of
-NetBird start after the DNS server.
+So a host that works today can fail after a reboot. Give the client another address for its own DNS server; then it
+does not matter who starts first (tried in containers, also after a restart):
+
+```yaml
+netbird:
+  gateway:
+    dns_resolver_address: 127.0.0.153:5053
+```
+
+People reach your DNS server on port 53 of the NetBird address of the gateway. Do **not** write `127.0.0.1`: NetBird
+redirects port 53 of the address it is given to itself, and that is where the host asks its own DNS server. The formula
+refuses it.
 
 ### When the gateway fails
 
