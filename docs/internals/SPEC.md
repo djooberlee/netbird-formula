@@ -430,9 +430,12 @@ cuts it at once. The formula installs a script that does this and runs it by a s
   the name of the state, its pillar key, its directory, script and units, so that a script for
   another provider can stand beside it.
 - **REQ-U-15** Until 2026-12-19 the state was called `netbird.user_sync`. When the new timer runs, the
-  state removes what the old one left: the timer and the service `netbird-user-sync` and the
-  directory `<dir>/user_sync` with its tokens. Exactly one timer is left. With `enabled: false` the
-  old one is removed too. On a host without the old files this reports no changes.
+  state removes what the old one left: the timer and the service `netbird-user-sync`, and in
+  `<dir>/user_sync` the two files the old state made, `env` (with the tokens) and
+  `netbird_user_sync.py`. Nothing is deleted as a whole: the directory is removed only when it is
+  then empty. If it holds anything else, it stays, with a note that names it. `test=true` lists
+  every path. Exactly one timer is left. With `enabled: false` the old one is removed too. On a
+  host without the old files this reports no changes.
 
 ```yaml
 netbird:

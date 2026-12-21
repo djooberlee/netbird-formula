@@ -12,6 +12,8 @@ KEYS = ("NETBIRD_URL", "NETBIRD_TOKEN", "AUTHENTIK_URL", "AUTHENTIK_TOKEN", "ALL
 
 OLD = [("netbird_user_sync_authentik_old_timer", "service.dead"),
        ("netbird_user_sync_authentik_old_files", "file.absent"),
+       ("netbird_user_sync_authentik_old_dir", "cmd.run"),
+       ("netbird_user_sync_authentik_old_dir_kept", "test.show_notification"),
        ("netbird_user_sync_authentik_old_reload", "cmd.run")]
 
 
@@ -88,9 +90,10 @@ def test_req_u_9_timer_runs_and_restarts_on_change(pillar):
 
 
 def test_req_u_10_nothing_starts_the_service_itself(pillar):
-    """Only native states and daemon-reload after a change: test=true starts nothing."""
+    """Only native states, daemon-reload after a change and rmdir: test=true starts nothing."""
     commands = [v[1]["name"] for v in states(pillar).values() if v[0].startswith("cmd.")]
-    assert commands == ["systemctl daemon-reload"] * 2
+    assert commands == ["systemctl daemon-reload", "rmdir /root/netbird/user_sync",
+                        "systemctl daemon-reload"]
     services = [v[1]["name"] for v in states(pillar).values() if v[0] == "service.running"]
     assert services == ["netbird-user-sync-authentik.timer"]
 
@@ -108,12 +111,19 @@ def test_req_u_12_disabled(pillar):
 def test_req_u_15_the_state_removes_what_the_old_one_left(pillar, enabled):
     pillar["netbird"]["user_sync_authentik"]["enabled"] = enabled
     found = states(pillar)
-    timer, files, reload = (found[k][1] for k, _ in OLD)
+    assert [(k, found[k][0]) for k, _ in OLD] == OLD
+    timer, files, rmdir, kept, reload = (found[k][1] for k, _ in OLD)
     assert timer["name"] == "netbird-user-sync.timer" and timer["enable"] is False
+    # Only named files, never the directory as a whole.
     assert files["names"] == ["/etc/systemd/system/netbird-user-sync.timer",
                               "/etc/systemd/system/netbird-user-sync.service",
-                              "/root/netbird/user_sync"]
+                              "/root/netbird/user_sync/env",
+                              "/root/netbird/user_sync/netbird_user_sync.py"]
     assert files["require"] == [{"service": OLD[0][0]}]
+    assert rmdir["name"] == "rmdir /root/netbird/user_sync"
+    assert rmdir["require"] == [{"file": OLD[1][0]}]
+    assert kept["require"] == [{"cmd": OLD[2][0]}]
+    assert "/root/netbird/user_sync" in kept["text"]
     assert reload["onchanges"] == [{"file": OLD[1][0]}]
     # The new timer runs first: if it fails, the old one goes on.
     new = "running" if enabled else "stopped"

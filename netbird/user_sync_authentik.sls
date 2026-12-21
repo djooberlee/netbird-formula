@@ -76,6 +76,8 @@ netbird_user_sync_authentik_running:
 {%- endif %}
 
 # What the former state `netbird.user_sync` left. Only after the new timer is in place.
+{%- set old_dir = salt['pillar.get']('netbird:server:dir') ~ '/user_sync' %}
+{%- set others = 'find ' ~ old_dir ~ ' -mindepth 1 ! -name env ! -name netbird_user_sync.py' %}
 netbird_user_sync_authentik_old_timer:
   service.dead:
     - name: netbird-user-sync.timer
@@ -88,9 +90,25 @@ netbird_user_sync_authentik_old_files:
     - names:
       - /etc/systemd/system/netbird-user-sync.timer
       - /etc/systemd/system/netbird-user-sync.service
-      - {{ (salt['pillar.get']('netbird:server:dir') ~ '/user_sync') | json }}
+      - {{ (old_dir ~ '/env') | json }}
+      - {{ (old_dir ~ '/netbird_user_sync.py') | json }}
     - require:
       - service: netbird_user_sync_authentik_old_timer
+
+# Nothing is deleted as a whole: the directory goes only when nothing else is in it.
+netbird_user_sync_authentik_old_dir:
+  cmd.run:
+    - name: rmdir {{ old_dir }}
+    - onlyif: test -d {{ old_dir }} && test -z "$({{ others }})"
+    - require:
+      - file: netbird_user_sync_authentik_old_files
+
+netbird_user_sync_authentik_old_dir_kept:
+  test.show_notification:
+    - text: {{ (old_dir ~ ' is kept: it holds files that the formula did not make') | json }}
+    - onlyif: test -d {{ old_dir }} && test -n "$({{ others }})"
+    - require:
+      - cmd: netbird_user_sync_authentik_old_dir
 
 netbird_user_sync_authentik_old_reload:
   cmd.run:
