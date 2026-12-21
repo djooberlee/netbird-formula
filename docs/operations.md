@@ -215,6 +215,9 @@ tokens were still there.
 4. Apply `netbird.server`, first with `test=true`. The panel is away for some seconds.
 5. Run `netbird.panel` with `test=true`. It must report no changes. Changes or errors here mean that the API
    has changed: do not apply.
+6. If you have exit nodes, check them in *Network Routes* and choose one on a client: NetBird 0.85.1 describes them
+   only through the older `/api/routes`, which a new version may change or drop. If an exit node is gone, its
+   people go out directly with their own address, without a warning.
 
 The templates follow the installer of NetBird 0.85.1. For a newer version compare them with its
 `getting-started.sh`.

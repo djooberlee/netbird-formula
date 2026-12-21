@@ -148,7 +148,8 @@ Also needed: a policy from the group of the people to the gateway. Without any p
 exit node. One for ICMP was enough, and then **all** traffic through it was allowed.
 
 Do **not** make a network resource `0.0.0.0/0`. The panel accepts it, but every client with access then uses it at
-once, without being asked.
+once, without being asked. `netbird.panel` refuses such a resource, and also any IPv4 network shorter than
+`limits:min_prefix` (default `/8`), because `0.0.0.0/1` with `128.0.0.0/1` does the same.
 
 ### How a person chooses
 
@@ -178,8 +179,38 @@ Without `-a` the other networks are deselected too.
 | DNS | without a DNS server in NetBird the provider of the person still **sees every name** that is looked up | add a [DNS server](#dns-for-clients) |
 | The node opens more than the internet | people also reach the **private networks** behind the server, and every server that has the address of the node in its whitelist | use separate servers for exit nodes, and put their addresses into no whitelist |
 
+In short: the exit node **fails open** when an administrator disables or deletes it (people go out directly
+and nobody notices), and **fails closed** when the server dies (traffic stops). Take the first case seriously: an
+exit node is removed on purpose only, never because it was left out of a list.
+
 The protection against a failed server is a property of the routes, not a promise of NetBird. How Windows, macOS and
 phones behave is **not verified**.
+
+### An exit node on a gateway of networks
+
+Sometimes the exit node must be a server that is already a gateway of networks, for example because sites already
+know its address. It works, but there is a price, in plain words:
+
+> Whoever switches on such an exit node reaches **every server that has the address of this gateway in its
+> whitelist, and every network resource of this gateway**, whatever groups and policies say.
+
+A VPN that sends all traffic of a person through a server with a whitelisted address has the same property. It is
+no step back from such a setup, but also no gain.
+
+What keeps the groups apart, and what does not (tried in containers, real NetBird 0.85.1):
+
+| Means | Result |
+|---|---|
+| Access control groups of the route (`access_control_groups` of `/api/routes`) | **does not help**: they choose *who* may use the exit node, not *where* the traffic goes. The destination is always the whole internet |
+| A second public address on the server, used only for the exit node: the exit node with `masquerade: false`, and a rule of the host that translates the NetBird range to the second address | servers that whitelist only the first address are **closed** to the exit node. Sites see the second address. Network resources keep the first address, because NetBird translates their traffic before the host does |
+| The same, for a server that is also a **resource** of this gateway | **does not help**: NetBird translates by destination, so traffic of the exit node to a resource leaves with the first address. A person without a policy for that resource reached it |
+
+So the second address keeps whitelisted servers apart only if they are no resource of the same gateway. Its cost: one
+more IPv4 (and IPv6) address per server, one translation rule per address family in the host firewall, and for IPv6
+a forwarding rule for `wt0` (NetBird added one for IPv4 only). Without the translation rule traffic of the exit node
+gets no answer, because the NetBird range is not routed back.
+
+Whether ufw on a real server needs more than that is **not verified**.
 
 ## DNS for clients
 
